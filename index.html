@@ -1,4 +1,4 @@
-<!doctype html> 
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -94,7 +94,7 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
 .muted { color: var(--muted); font-size: 13px; }
 .big { font-size: 28px; font-weight: 800; letter-spacing: -1px; }
 label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin: 14px 0 6px; }
-input:not([type=range]):not([type=checkbox]), select {
+input:not([type=range]), select {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line);
@@ -106,7 +106,7 @@ input:not([type=range]):not([type=checkbox]), select {
   outline: none;
   transition: border-color 0.2s ease;
 }
-input:not([type=range]):not([type=checkbox]):focus, select:focus { border-color: var(--accent); }
+input:not([type=range]):focus, select:focus { border-color: var(--accent); }
 input[type=range] {
   width: 100%;
   height: 36px;
@@ -168,9 +168,7 @@ input[type=range]::-webkit-slider-thumb {
   font-size: 0;
   display: grid;
   place-items: center;
-  flex: 0 0 36px;
-}
-.history-toggle:before {
+}.history-toggle:before {
   content: "";
   width: 8px;
   height: 8px;
@@ -191,9 +189,7 @@ input[type=range]::-webkit-slider-thumb {
 .service-slider { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 8px 0; }
 .service-slider .toolbar { font-size: 12px; }
 button { cursor: pointer; border: 0; font-family: inherit; }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn { border: 1px solid var(--line); background: var(--soft); color: var(--ink); padding: 10px 14px; border-radius: 12px; font-weight: 650; font-size: 13px; }
-.btn.danger { border-color: rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.12); color: var(--danger); }
 .primary { background: var(--accent); color: #ffffff; padding: 13px 18px; border-radius: 12px; font-weight: 750; font-size: 14px; transition: opacity 0.15s ease; }
 [data-theme=dark] .primary { color: #0d110e; }
 .primary:active { opacity: 0.85; }
@@ -211,18 +207,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .ring span { position: relative; font-size: 24px; font-weight: 800; }
 .layout { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.bulk-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
-  margin-top: 10px;
-}
 .bottom {
   position: fixed;
   bottom: 0;
@@ -289,8 +273,8 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <div class="sub">EV Ride, Battery & Expense Companion</div>
   </div>
   <div class="toolbar">
-    <button type="button" class="vehicle-chip" id="vehicleSwitch">Ola S1 X ▾</button>
-    <button type="button" class="iconbtn" id="themeToggle" aria-label="Toggle theme">☾</button>
+    <button class="vehicle-chip" id="vehicleSwitch">Ola S1 X ▾</button>
+    <button class="iconbtn" id="themeToggle" aria-label="Toggle theme">☾</button>
   </div>
 </header>
 <main>
@@ -321,7 +305,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 <div class="card" id="smartNotificationCard">
   <div class="toolbar">
     <h3>Smart Notifications</h3>
-    <button type="button" class="btn" style="padding:4px 10px;font-size:11px" onclick="requestNotificationPermission()">Enable Push Alerts 🔔</button>
+    <button class="btn" style="padding:4px 10px;font-size:11px" onclick="requestNotificationPermission()">Enable Push Alerts 🔔</button>
   </div>
   <div id="smartNotificationsList" class="muted" style="margin-top:6px">No active notifications right now.</div>
 </div>
@@ -333,12 +317,12 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
       <div><div class="muted">Energy used</div><b id="homeUnits" class="big" style="font-size:20px">— kWh</b></div>
       <div><div class="muted">Electricity cost</div><b id="homeCost" class="big" style="font-size:20px">—</b></div>
     </div>
-    <button type="button" class="primary" style="width:100%;margin-top:14px" onclick="showTab('rides')">＋ Log ride / charge</button>
+    <button class="primary" style="width:100%;margin-top:14px" onclick="showTab('rides')">＋ Log ride / charge</button>
   </div>
   <div class="card">
     <h3>Next service reminder</h3>
     <div id="nextService" class="muted">No reminders set. Add one in Service.</div>
-    <button type="button" class="btn" style="margin-top:12px;width:100%" onclick="showTab('service')">Manage reminders</button>
+    <button class="btn" style="margin-top:12px;width:100%" onclick="showTab('service')">Manage reminders</button>
   </div>
 </div>
 </section>
@@ -410,7 +394,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
           <div class="slider-value" id="currentOdoValue">0</div>
           <button type="button" class="step-btn" aria-label="Increase odometer" onclick="stepOdo(1)">+</button>
         </div>
-        <input id="currentOdo" type="range" min="0" max="160" step="1" value="0" required>
+        <input id="currentOdo" type="range" min="0" max="180" step="1" value="0" required>
         <small class="muted" id="odoRangeHint">Slide up to 180 from the previous reading</small>
       </div>
 
@@ -418,6 +402,11 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
       <input id="energy" type="number" min="0" step=".01" readonly style="background:var(--soft)">
       <small class="muted">Calculated using battery percentage used, pack capacity, and charging loss factor.</small>
 
+      <label>Trip Route / Locations (Optional)</label>
+      <div class="row">
+        <input id="rideStartLoc" placeholder="Start (e.g. Villupuram)">
+        <input id="rideEndLoc" placeholder="Destination (e.g. Pondicherry)">
+      </div>
 
       <div class="row" style="margin-top:10px">
         <div>
@@ -444,26 +433,15 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
       <div class="metric"><small>Distance</small><strong id="calcDistance">— km</strong></div>
       <div class="metric"><small>Efficiency</small><strong id="calcEfficiency">—</strong></div>
       <div class="metric"><small>Charging Cost</small><strong id="calcCost">—</strong></div>
-      <div class="metric"><small>Cost / km & Savings</small><strong id="calcCostKm">—</strong></div>
+      <div class="metric"><small>Cost / km</small><strong id="calcCostKm">—</strong></div>
     </div>
     <p class="muted" style="margin-top:12px">Distance is computed automatically from your previous saved odometer entry to this entry.</p>
   </div>
 </div>
 
 <div class="card">
-  <h2>Ride History</h2>
+  <h2>Ride History & Route Logs</h2>
   <input id="rideSearch" placeholder="Search date, notes, category, location...">
-  <div class="bulk-bar">
-    <div style="display:flex;align-items:center;gap:8px">
-      <input type="checkbox" id="selectAllRides" style="width:18px;height:18px;accent-color:var(--accent)">
-      <label for="selectAllRides" style="margin:0;cursor:pointer;text-transform:none;letter-spacing:0;color:var(--ink);font-size:13px">Select All</label>
-      <span class="pill tag" id="selectedRideCount">0 selected</span>
-    </div>
-    <div class="actions" style="margin-top:0">
-      <button type="button" class="btn danger" id="deleteSelectedRides" disabled>Delete Selected</button>
-      <button type="button" class="btn danger" id="deleteAllRides">Delete All</button>
-    </div>
-  </div>
   <div id="rideHistory" class="muted" style="margin-top:10px">No rides recorded.</div>
 </div>
 </section>
@@ -509,7 +487,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
           <div class="date-pick" style="margin-top:6px"><span aria-hidden="true">📅</span><input id="serviceDueDate" type="date"></div>
         </div>
       </div>
-      <button type="submit" class="primary" style="width:100%;margin-top:14px">Save Expense / Reminder</button>
+      <button class="primary" style="width:100%;margin-top:14px">Save Expense / Reminder</button>
     </form>
   </div>
   <div class="card">
@@ -599,7 +577,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   <div id="efficiencyHighlights" class="muted">No efficiency data.</div>
 
   <div id="vehicleBreakdown" style="margin-top:20px"></div>
-  <div id="vehicleTabularReports" style="margin-top:18px"></div>
 
   <div class="row" style="margin-top:16px">
     <button class="primary" id="makePdf" type="button">Monthly PDF</button>
@@ -616,24 +593,21 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   <form id="vehicleForm">
     <label>Vehicle Name</label><input id="newVehicleName" placeholder="e.g. Tata Punch EV, Ola S1 Pro" required>
     <label>Registration Number</label><input id="newVehicleReg" placeholder="e.g. TN 16 X 1234">
-    <button type="submit" class="primary" style="margin-top:12px">Add Vehicle</button>
+    <button class="primary" style="margin-top:12px">Add Vehicle</button>
   </form>
 </div>
 <div class="card">
-  <div class="toolbar">
-    <h2>Profile & Parameters</h2>
-    <button type="button" class="iconbtn" id="editProfileBtn" title="Edit Profile" aria-label="Edit Profile">✎</button>
-  </div>
-  <label>Selected Vehicle</label><input id="profileName" disabled>
-  <label>Registration Number</label><input id="profileReg" disabled>
-  <label>Assumed Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1" disabled>
-  <label>Battery Capacity (kWh)</label><input id="batteryCapacity" type="number" min="0.1" step=".1" disabled>
-  <label>Max Range per Charge (km)</label><input id="maxRange" type="number" min="1" step="1" disabled>
-  <label>Charging Loss Factor / Efficiency (%)</label><input id="chargeEfficiency" type="number" min="1" max="100" step="1" disabled>
-  <button type="button" class="primary hidden" id="saveProfile" style="margin-top:14px">Save Profile</button>
+  <h2>Profile & Parameters</h2>
+  <label>Selected Vehicle</label><input id="profileName">
+  <label>Registration Number</label><input id="profileReg">
+  <label>Assumed Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1">
+  <label>Battery Capacity (kWh)</label><input id="batteryCapacity" type="number" min="0.1" step=".1">
+  <label>Max Range per Charge (km)</label><input id="maxRange" type="number" min="1" step="1">
+  <label>Charging Loss Factor / Efficiency (%)</label><input id="chargeEfficiency" type="number" min="1" max="100" step="1">
+  <button class="primary" id="saveProfile" style="margin-top:14px">Save Profile</button>
   <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
-  <button type="button" class="btn" id="exportData">Export JSON Backup</button>
-  <button type="button" class="btn" id="exportCsv" style="margin-left:6px">Export CSV Data</button>
+  <button class="btn" id="exportData">Export JSON Backup</button>
+  <button class="btn" id="exportCsv" style="margin-left:6px">Export CSV Data</button>
   <label class="btn" for="importFile" style="display:inline-block;margin-left:6px">Import Backup</label>
   <input class="hidden" id="importFile" type="file" accept="application/json">
 </div>
@@ -641,11 +615,11 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 </main>
 
 <div class="bottom" id="bottomNav">
-  <button type="button" class="active" data-tab="home"><b>⌂</b>Home</button>
-  <button type="button" data-tab="rides"><b>↗</b>Rides</button>
-  <button type="button" data-tab="service"><b>⚒</b>Expenses</button>
-  <button type="button" data-tab="stats"><b>▥</b>Stats</button>
-  <button type="button" data-tab="profile"><b>♙</b>Profile</button>
+  <button class="active" data-tab="home"><b>⌂</b>Home</button>
+  <button data-tab="rides"><b>↗</b>Rides</button>
+  <button data-tab="service"><b>⚒</b>Expenses</button>
+  <button data-tab="stats"><b>▥</b>Stats</button>
+  <button data-tab="profile"><b>♙</b>Profile</button>
 </div>
 
 <script src="app.js"></script>
