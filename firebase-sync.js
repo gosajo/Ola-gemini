@@ -48,7 +48,7 @@ function saveLocalDb(data) {
 
 function refreshAppUi() {
   if (typeof window.applyCloudDb === "function") window.applyCloudDb(window.db);
-  else if (typeof renderAll === "function") renderAll();
+  else if (typeof window.renderAll === "function") window.renderAll();
   else if (typeof render === "function") render();
 }
 
