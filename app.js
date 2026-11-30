@@ -11,8 +11,10 @@ const persist=()=>localStorage.setItem(KEY,JSON.stringify(db));
 const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id).value||0);
 const estimatedEnergy=(from,to)=>{let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(v().batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(v().chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
 const currentOdo=()=>v().rides.length?Math.max(...v().rides.map(r=>Number(r.odo)||0)):0;
-const sorted=()=>[...v().rides].sort((a,b)=>a.date.localeCompare(b.date));
+const sorted=()=>[...v().rides].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.odo)-Number(b.odo));
 const kmRide=(r,i)=>r.odo-(i>0?sorted()[i-1].odo:0);
+
+let selectedRideIds = new Set();
 
 function showTab(t){
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==t));
@@ -38,6 +40,7 @@ $('vehicleSwitch').onclick=()=>{
   let n=Number(pick)-1;
   if(Number.isInteger(n)&&db.vehicles[n]){
     db.selected=db.vehicles[n].id;
+    selectedRideIds.clear();
     persist();
     renderAll();
   }
@@ -86,6 +89,16 @@ function triggerNotifications(){
   }
 }
 
+function formatReadableDate(iso){
+  if(!iso) return '—';
+  let parts = String(iso).split('-').map(Number);
+  if(parts.length === 3 && parts[0] && parts[1] && parts[2]){
+    let d = new Date(parts[0], parts[1]-1, parts[2]);
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  return iso;
+}
+
 function renderHome(){
   let rides=sorted(),last=latestRide(),odo=currentOdo(),dist=0,units=0,cost=0;
   rides.forEach((r,i)=>{
@@ -97,14 +110,16 @@ function renderHome(){
   let avg=units?dist/units:0;
   let lastIndex=last?rides.findIndex(r=>r.id===last.id):-1;
   let lastDist=last&&lastIndex>=0?Math.max(0,kmRide(last,lastIndex)):0;
+  let bFrom=last?Math.max(0,Math.min(100,Math.round(Number(last.bFrom)||0))):0;
   let battery=last?Math.max(0,Math.min(100,Math.round(Number(last.bTo)||0))):0;
-  let used=last?Math.max(0,Math.min(100-battery,(Number(last.bFrom)||0)-(Number(last.bTo)||0))):0;
+  let used=last?Math.max(0,Math.min(100-battery,bFrom-battery)):0;
   let total=battery+used;
 
+  $('batteryFromText').textContent=last?bFrom+'%':'—%';
   $('batteryText').textContent=last?battery+'%':'—%';
   $('batteryRing').style.setProperty('--charged',battery+'%');
   $('batteryRing').style.setProperty('--total',total+'%');
-  $('lastChargeDate').textContent=last?'L.C. · '+last.date:'L.C. —';
+  $('lastChargeDate').textContent=last?formatReadableDate(last.date):'—';
   $('homeOdo').textContent=odo?Math.round(odo).toLocaleString()+' km':'— km';
   $('homeDistance').textContent=last?lastDist.toFixed(1)+' km':'— km';
   $('homeEfficiency').textContent=avg?avg.toFixed(2)+' km/kWh':'— km/kWh';
@@ -256,40 +271,91 @@ function editRates(){
 }
 window.editRates=editRates;
 
+function updateBulkControls(visibleRides){
+  let validIds = new Set(v().rides.map(r=>r.id));
+  selectedRideIds.forEach(id=>{if(!validIds.has(id))selectedRideIds.delete(id)});
+  let bar = $('rideBulkBar');
+  if(!v().rides.length){
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+  let selBtn = $('deleteSelectedRides');
+  selBtn.textContent = `Delete Selected (${selectedRideIds.size})`;
+  selBtn.disabled = selectedRideIds.size === 0;
+  selBtn.style.opacity = selectedRideIds.size === 0 ? '0.5' : '1';
+  let allBox = $('selectAllRides');
+  allBox.checked = visibleRides.length > 0 && visibleRides.every(r => selectedRideIds.has(r.id));
+}
+
+window.toggleRideSelect = (id, checked) => {
+  if(checked) selectedRideIds.add(id);
+  else selectedRideIds.delete(id);
+  let q=$('rideSearch').value.toLowerCase();
+  let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  updateBulkControls(visible);
+};
+
+$('selectAllRides').onchange = e => {
+  let q=$('rideSearch').value.toLowerCase();
+  let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  if(e.target.checked) visible.forEach(r => selectedRideIds.add(r.id));
+  else visible.forEach(r => selectedRideIds.delete(r.id));
+  renderRides();
+};
+
+window.deleteSelectedRides = () => {
+  if(!selectedRideIds.size) return;
+  if(confirm(`Delete ${selectedRideIds.size} selected ride record(s)?`)){
+    v().rides = v().rides.filter(r => !selectedRideIds.has(r.id));
+    selectedRideIds.clear();
+    persist();
+    renderAll();
+  }
+};
+
+window.deleteAllRides = () => {
+  if(!v().rides.length) return;
+  if(confirm(`Delete ALL ${v().rides.length} ride records for ${v().name}?`)){
+    v().rides = [];
+    selectedRideIds.clear();
+    persist();
+    renderAll();
+  }
+};
+
 function renderRides(){
   let q=$('rideSearch').value.toLowerCase(),chron=sorted(),rs=[...v().rides].sort((a,b)=>b.date.localeCompare(a.date)||b.odo-a.odo).filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  updateBulkControls(rs);
   $('rideHistory').innerHTML=rs.length?rs.map(r=>{
     let ix=chron.findIndex(x=>x.id===r.id),d=ix>=0?Math.max(0,kmRide(r,ix)):0;
     let cost=getRideCost(r);
     let routeInfo=(r.startLoc||r.endLoc)? ` 📍 ${esc(r.startLoc||'Start')} → ${esc(r.endLoc||'End')}` : '';
+    let isChecked = selectedRideIds.has(r.id) ? 'checked' : '';
     return `<div class="entry">
       <div class="history-head">
-        <div>
-          <b>${esc(r.date)} · ${Math.round(d)} km</b>${routeInfo}
-          <div style="margin-top:2px">
-            <span class="pill tag">${esc(r.tag||'City')}</span>
-            <span class="pill tag">${esc(r.chargeSource||'Home Grid')}</span>
+        <div class="history-left">
+          <input type="checkbox" class="ride-check" aria-label="Select ride" ${isChecked} onchange="toggleRideSelect('${r.id}',this.checked)">
+          <div>
+            <b>${esc(r.date)} · ${Math.round(d)} km</b>${routeInfo}
+            <div style="margin-top:4px">
+              <span class="pill tag">${esc(r.tag||'City')}</span>
+              <span class="pill tag">${esc(r.chargeSource||'Home Grid')}</span>
+            </div>
           </div>
         </div>
-        <button class="history-toggle" aria-label="Show details" onclick="toggleRideDetails('${r.id}',this)">⌄</button>
-      </div>
-      <div class="history-detail hidden" id="rideDetail_${r.id}">
-        <div class="muted">Battery ${Math.round(r.bFrom)}% → ${Math.round(r.bTo)}% · Odo ${Math.round(r.odo).toLocaleString()} km · ${Number(r.energy).toFixed(2)} kWh · ${(r.energy?d/r.energy:0).toFixed(2)} km/kWh · ${fmt(cost)}</div>
-        <div class="muted">${esc(r.notes||'')}</div>
-        <div class="actions">
+        <div class="history-actions">
           <button class="icon-action" title="Edit" aria-label="Edit" onclick="editRide('${r.id}')">✎</button>
-          <button class="icon-action" title="Delete" aria-label="Delete" onclick="deleteRide('${r.id}')">⌫</button>
+          <button class="icon-action del" title="Delete" aria-label="Delete" onclick="deleteRide('${r.id}')">🗑</button>
         </div>
+      </div>
+      <div class="history-detail">
+        <div class="muted">Battery ${Math.round(r.bFrom)}% → ${Math.round(r.bTo)}% · Odo ${Math.round(r.odo).toLocaleString()} km · ${Number(r.energy).toFixed(2)} kWh · ${(r.energy?d/r.energy:0).toFixed(2)} km/kWh · ${fmt(cost)}</div>
+        ${r.notes?`<div class="muted" style="margin-top:2px">${esc(r.notes)}</div>`:''}
       </div>
     </div>`
   }).join(''):'No matching rides.';
 }
-
-window.toggleRideDetails=(id,btn)=>{
-  let el=$('rideDetail_'+id);
-  el.classList.toggle('hidden');
-  btn.setAttribute('aria-expanded',String(!el.classList.contains('hidden')));
-};
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function csvCell(v){return `"${String(v??'').replace(/"/g,'""')}"`}
@@ -319,26 +385,12 @@ window.editRide=id=>{
 window.deleteRide=id=>{
   if(confirm('Delete this ride record?')){
     v().rides=v().rides.filter(x=>x.id!==id);
+    selectedRideIds.delete(id);
     persist();
     renderAll();
   }
 };
 $('rideSearch').oninput=renderRides;
-
-function syncServiceSliders(){
-  let at=val('serviceAtOdo'),every=val('serviceEveryKm'),base=currentOdo();
-  $('serviceAtOdoSlider').min=base;
-  $('serviceAtOdoSlider').max=Math.max(base+10000,at);
-  $('serviceAtOdoSlider').value=Math.max(base,at);
-  $('serviceEveryKmSlider').min=0;
-  $('serviceEveryKmSlider').max=Math.max(10000,every);
-  $('serviceEveryKmSlider').value=every;
-  $('serviceAtOdoValue').textContent=at.toLocaleString()+' km';
-  $('serviceEveryKmValue').textContent=every.toLocaleString()+' km';
-}
-$('serviceAtOdoSlider').addEventListener('input',()=>{$('serviceAtOdo').value=$('serviceAtOdoSlider').value;syncServiceSliders()});
-$('serviceEveryKmSlider').addEventListener('input',()=>{$('serviceEveryKm').value=$('serviceEveryKmSlider').value;syncServiceSliders()});
-['serviceAtOdo','serviceEveryKm'].forEach(id=>$(id).addEventListener('input',syncServiceSliders));
 
 $('serviceForm').onsubmit=e=>{
   e.preventDefault();
@@ -347,7 +399,6 @@ $('serviceForm').onsubmit=e=>{
   v().services.push(s);
   persist();
   $('serviceForm').reset();
-  syncServiceSliders();
   renderServices();
   renderHome();
 };
@@ -600,12 +651,90 @@ $('statsYear').onchange=renderStats;
 $('statsScope').onchange=renderStats;
 
 function buildStatsPdf(period){
-  let vehicles=statsVehicles(),m=$('statsMonth').value,year=$('statsYear').value,rows=vehicles.flatMap(vehicleRideRows).filter(x=>period==='month'?x.month===m:x.year===year),s=sumRows(rows),w=window.open('','_blank');
+  let vehicles=statsVehicles(),m=$('statsMonth').value,year=$('statsYear').value;
+  let allRows=vehicles.flatMap(vehicleRideRows);
+  let rows=allRows.filter(x=>period==='month'?x.month===m:x.year===year);
+  let periodSummary=sumRows(rows);
+  let totalSummary=sumRows(allRows);
+  let w=window.open('','_blank');
   if(!w){alert('Allow pop-ups to generate PDF report.');return}
-  let label=period==='month'?new Date(m+'-01T00:00:00').toLocaleString('en-IN',{month:'long',year:'numeric'}):year;
-  let title=period==='month'?'Monthly':'Yearly';
-  let entries=rows.sort((a,b)=>a.date.localeCompare(b.date)||a.vehicle.name.localeCompare(b.vehicle.name)).map(x=>`<tr><td>${esc(x.vehicle.name)}</td><td>${esc(x.date)}</td><td>${Number(x.r.odo)||0}</td><td>${x.dist.toFixed(1)} km</td><td>${Number(x.r.bFrom)||0}% → ${Number(x.r.bTo)||0}%</td><td>${x.energy.toFixed(2)} kWh</td><td>${fmt(x.cost)}</td></tr>`).join('');
-  w.document.write(`<html><head><title>RideLog_${period}_${esc(label)}</title><style>body{font:14px sans-serif;padding:24px;color:#222}h1{color:#2e7d52}table{border-collapse:collapse;width:100%;margin:12px 0 20px}td,th{border:1px solid #ccc;padding:8px;text-align:left;font-size:12px}</style></head><body><h1>RideLog ${title} Report</h1><h2>${esc(label)}</h2><table><tr><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Estimated Petrol Cost</th><th>Estimated Savings</th></tr><tr><td>${s.dist.toFixed(1)} km</td><td>${s.energy.toFixed(2)} kWh</td><td>${fmt(s.cost)}</td><td>${fmtEfficiency(s.eff)}</td><td>${fmt(s.petrol)}</td><td>${fmt(s.saved)}</td></tr></table><h3>Detailed Entries</h3><table><tr><th>Vehicle</th><th>Date</th><th>Odometer</th><th>Distance</th><th>Battery</th><th>Energy</th><th>EV Cost</th></tr>${entries||'<tr><td colspan="7">No records found.</td></tr>'}</table><script>window.onload=()=>window.print()<\/script></body></html>`);
+  let label=period==='month'?new Date(m+'-01T00:00:00').toLocaleString('en-IN',{month:'long',year:'numeric'}).toUpperCase():year;
+  let sortedEntries=rows.sort((a,b)=>a.date.localeCompare(b.date)||Number(a.r.odo)-Number(b.r.odo));
+  let kmPerPctSum=0,kmPerPctCount=0;
+  let entries=sortedEntries.map((x,idx)=>{
+    let bFrom=Math.round(Number(x.r.bFrom)||0);
+    let bTo=Math.round(Number(x.r.bTo)||0);
+    let usedPct=Math.max(0,bFrom-bTo);
+    let kmPct=usedPct>0?(x.dist/usedPct):0;
+    if(usedPct>0){kmPerPctSum+=kmPct;kmPerPctCount++}
+    let netSav=x.saved!==null?x.saved:0;
+    return `<tr>
+      <td class="num">${idx+1}</td>
+      <td>${bFrom}% - ${bTo}%</td>
+      <td class="num">${usedPct}%</td>
+      <td class="num">${Math.round(x.dist)}</td>
+      <td class="num">${Math.round(Number(x.r.odo)||0)}</td>
+      <td class="num">${usedPct>0?kmPct.toFixed(2):'—'}</td>
+      <td class="num">${x.energy.toFixed(2)}</td>
+      <td class="num">${x.petrol.toFixed(2).replace(/\.00$/,'')}</td>
+      <td class="num">${x.cost.toFixed(2).replace(/\.00$/,'')}</td>
+      <td class="num">${netSav.toFixed(2).replace(/\.00$/,'')}</td>
+    </tr>`;
+  }).join('');
+  let avgKmPct=kmPerPctCount>0?(kmPerPctSum/kmPerPctCount).toFixed(3):'—';
+  let periodDistLabel=period==='month'?'Total Distance Covered This Month':'Total Distance Covered This Year';
+  let periodSavLabel=period==='month'?'Total Net Savings This Month (₹)':'Total Net Savings This Year (₹)';
+  w.document.write(`<html><head><title>RideLog_${esc(label)}</title><style>
+    @page{size:A4 landscape;margin:14mm}
+    body{font:12px Arial,Helvetica,sans-serif;padding:12px;color:#111}
+    h1{color:#2e7d52;font-size:18px;margin:0 0 12px}
+    table{border-collapse:collapse;width:100%;margin-bottom:18px}
+    th{background:#346751;color:#fff;font-weight:700;padding:7px 8px;border:1px solid #cbd5e1;text-align:left;font-size:11px}
+    td{padding:6px 8px;border:1px solid #d1d5db;font-size:11px}
+    tbody tr:nth-child(even){background:#f4f7f5}
+    .num{text-align:right;font-variant-numeric:tabular-nums}
+    .avg-row td{background:#fff;font-weight:700;border-top:2px solid #9ca3af}
+    .summary-tbl{width:auto;min-width:340px}
+    .summary-tbl td:first-child{font-weight:600;background:#fff}
+    .summary-tbl tr:nth-child(even) td:first-child{background:#f4f7f5}
+  </style></head><body>
+    <h1>RideLog Report · ${esc(label)}</h1>
+    <table>
+      <thead>
+        <tr>
+          <th class="num">S.No.</th>
+          <th>Battery Used % (Range)</th>
+          <th class="num">Battery Used % (Percentage)</th>
+          <th class="num">Distance (km)</th>
+          <th class="num">Odometer (km)</th>
+          <th class="num">Avg km/%</th>
+          <th class="num">Units Used</th>
+          <th class="num">Petrol Saved (₹)</th>
+          <th class="num">Electricity Cost (₹)</th>
+          <th class="num">Net Savings (₹)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${entries||'<tr><td colspan="10">No records found.</td></tr>'}
+        ${entries?`<tr class="avg-row"><td colspan="5"></td><td class="num">${avgKmPct}</td><td colspan="4"></td></tr>`:''}
+      </tbody>
+    </table>
+    <table class="summary-tbl">
+      <thead>
+        <tr>
+          <th>Summary Statistics</th>
+          <th class="num">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Total Distance Covered So Far</td><td class="num">${Math.round(totalSummary.dist).toLocaleString()} km</td></tr>
+        <tr><td>${periodDistLabel}</td><td class="num">${Math.round(periodSummary.dist).toLocaleString()} km</td></tr>
+        <tr><td>Total Net Savings So Far (₹)</td><td class="num">₹${totalSummary.saved.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>
+        <tr><td>${periodSavLabel}</td><td class="num">₹${periodSummary.saved.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>
+      </tbody>
+    </table>
+    <script>window.onload=()=>window.print()<\/script>
+  </body></html>`);
   w.document.close();
 }
 $('makePdf').onclick=()=>buildStatsPdf('month');
@@ -621,12 +750,13 @@ function renderProfile(){
   $('chargeEfficiency').value=v().chargeEfficiency||90;
 }
 
-window.selectVehicle=id=>{db.selected=id;persist();renderAll();showTab('home')};
+window.selectVehicle=id=>{db.selected=id;selectedRideIds.clear();persist();renderAll();showTab('home')};
 $('vehicleForm').onsubmit=e=>{
   e.preventDefault();
   let x=blankVehicle($('newVehicleName').value,$('newVehicleReg').value.trim().toUpperCase());
   db.vehicles.push(x);
   db.selected=x.id;
+  selectedRideIds.clear();
   persist();
   $('vehicleForm').reset();
   renderAll();
@@ -685,7 +815,7 @@ $('importFile').onchange=async e=>{
   try{
     let x=JSON.parse(await e.target.files[0].text());
     if(!Array.isArray(x.vehicles)||!x.vehicles.length)throw 0;
-    if(confirm('Overwrite current local logbook with backup file?')){db=x;persist();renderAll()}
+    if(confirm('Overwrite current local logbook with backup file?')){db=x;selectedRideIds.clear();persist();renderAll()}
   }catch{alert('Invalid backup file.')}
   e.target.value='';
 };
@@ -719,5 +849,4 @@ function renderAll(){
 
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 initChargeDate();
-syncServiceSliders();
 renderAll();

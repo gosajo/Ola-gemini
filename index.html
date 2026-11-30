@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#121614">
 <link rel="manifest" href="manifest.json">
-<title>RideLog — EV Companion v8.0</title>
+<title>RideLog — EV Companion v8.2</title>
 <style>
 :root {
   --bg: #f4f6f4;
@@ -94,7 +94,7 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
 .muted { color: var(--muted); font-size: 13px; }
 .big { font-size: 28px; font-weight: 800; letter-spacing: -1px; }
 label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin: 14px 0 6px; }
-input:not([type=range]), select {
+input:not([type=range]):not([type=checkbox]), select {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line);
@@ -106,7 +106,7 @@ input:not([type=range]), select {
   outline: none;
   transition: border-color 0.2s ease;
 }
-input:not([type=range]):focus, select:focus { border-color: var(--accent); }
+input:not([type=range]):not([type=checkbox]):focus, select:focus { border-color: var(--accent); }
 input[type=range] {
   width: 100%;
   height: 36px;
@@ -148,46 +148,34 @@ input[type=range]::-webkit-slider-thumb {
 .slider-value { font-size: 20px; font-weight: 800; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; flex: 1; }
 .slider-block { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 6px; }
 .battery-single { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
-.battery-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
-.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .ring.dual {
   background: conic-gradient(var(--accent) 0 var(--charged), var(--warning) var(--charged) var(--total), var(--soft) var(--total) 100%);
   transition: background 0.3s ease;
 }
+.ring { width: 120px; height: 120px; flex: 0 0 120px; border-radius: 50%; display: grid; place-items: center; position: relative; }
+.ring:before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--panel); }
+.ring-inner { position: relative; text-align: center; line-height: 1.2; z-index: 1; }
+.ring-inner .from-pct { font-size: 13px; font-weight: 700; color: var(--muted); display: block; }
+.ring-inner .arrow-sep { font-size: 11px; color: var(--accent); display: block; margin: 1px 0; }
+.ring-inner .to-pct { font-size: 21px; font-weight: 800; color: var(--ink); display: block; }
 .date-select { display: grid; grid-template-columns: 1fr 1.35fr 1.1fr; gap: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 8px; }
 .date-select select { padding: 9px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; }
 .history-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.history-toggle {
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  width: 36px;
-  height: 36px;
-  background: var(--soft);
-  color: var(--ink);
-  font-size: 0;
-  display: grid;
-  place-items: center;
-}.history-toggle:before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-  transition: transform 0.18s;
-}
-.history-toggle[aria-expanded="true"]:before { transform: translateY(2px) rotate(225deg); }
-.history-detail { padding: 12px 0 0 2px; }
-.icon-action { border: 0; border-radius: 10px; background: var(--soft); color: var(--ink); width: 36px; height: 34px; font-size: 16px; cursor: pointer; }
+.history-left { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; }
+.ride-check { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--accent); cursor: pointer; flex: 0 0 18px; }
+.history-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.history-detail { padding: 8px 0 0 28px; }
+.icon-action { border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: var(--ink); width: 36px; height: 34px; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+.icon-action.del { color: var(--danger); }
+.bulk-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-top: 10px; }
+.bulk-bar label { margin: 0; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-transform: none; font-size: 13px; color: var(--ink); }
+.btn-danger { border: 1px solid rgba(220, 38, 38, 0.3); background: rgba(220, 38, 38, 0.12); color: var(--danger); padding: 7px 12px; border-radius: 10px; font-weight: 700; font-size: 12px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .date-pick { display: flex; align-items: center; gap: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 6px 12px; }
 .date-pick input { border: 0 !important; background: transparent !important; padding: 6px 0 !important; font-size: 13px !important; }
 .service-readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .service-readings label { font-size: 9px; letter-spacing: 0.3px; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
 .service-readings input { padding: 8px 4px !important; text-align: center; font-size: 13px !important; border-radius: 10px !important; }
-.service-slider { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 8px 0; }
-.service-slider .toolbar { font-size: 12px; }
 button { cursor: pointer; border: 0; font-family: inherit; }
 .btn { border: 1px solid var(--line); background: var(--soft); color: var(--ink); padding: 10px 14px; border-radius: 12px; font-weight: 650; font-size: 13px; }
 .primary { background: var(--accent); color: #ffffff; padding: 13px 18px; border-radius: 12px; font-weight: 750; font-size: 14px; transition: opacity 0.15s ease; }
@@ -201,10 +189,6 @@ button { cursor: pointer; border: 0; font-family: inherit; }
 .pill { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: var(--accent2); color: var(--accent); }
 .pill.due { background: rgba(220, 38, 38, 0.15); color: var(--danger); }
 .pill.tag { background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
-.ringwrap { display: flex; align-items: center; gap: 16px; }
-.ring { width: 110px; height: 110px; flex: 0 0 110px; border-radius: 50%; display: grid; place-items: center; position: relative; }
-.ring:before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--panel); }
-.ring span { position: relative; font-size: 24px; font-weight: 800; }
 .layout { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .bottom {
@@ -269,7 +253,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 <body>
 <header>
   <div>
-    <div class="brand">RideLog <span>⚡ v8.0</span></div>
+    <div class="brand">RideLog <span>⚡ v8.2</span></div>
     <div class="sub">EV Ride, Battery & Expense Companion</div>
   </div>
   <div class="toolbar">
@@ -283,14 +267,15 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 <div class="card">
   <div class="battery-single">
     <div class="ring dual" id="batteryRing" style="--charged:0%;--total:0%">
-      <span id="batteryText">—%</span>
+      <div class="ring-inner">
+        <span class="from-pct" id="batteryFromText">—%</span>
+        <span class="arrow-sep">↓</span>
+        <span class="to-pct" id="batteryText">—%</span>
+      </div>
     </div>
     <div style="flex:1;min-width:130px">
-      <div style="font-weight:800;font-size:16px" id="lastChargeDate">L.C. —</div>
-      <div class="battery-legend">
-        <span class="legend-item"><i class="legend-dot" style="background:var(--accent)"></i>Charged</span>
-        <span class="legend-item"><i class="legend-dot" style="background:var(--warning)"></i>Used</span>
-      </div>
+      <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;font-weight:700">Last Charging Date</div>
+      <div style="font-weight:800;font-size:18px;margin-top:4px" id="lastChargeDate">—</div>
     </div>
   </div>
 </div>
@@ -442,6 +427,13 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 <div class="card">
   <h2>Ride History & Route Logs</h2>
   <input id="rideSearch" placeholder="Search date, notes, category, location...">
+  <div class="bulk-bar" id="rideBulkBar">
+    <label><input type="checkbox" id="selectAllRides"> Select All</label>
+    <div class="actions" style="margin-top:0">
+      <button type="button" class="btn-danger" id="deleteSelectedRides" onclick="deleteSelectedRides()">Delete Selected (0)</button>
+      <button type="button" class="btn-danger" id="deleteAllRides" onclick="deleteAllRides()">Delete All</button>
+    </div>
+  </div>
   <div id="rideHistory" class="muted" style="margin-top:10px">No rides recorded.</div>
 </div>
 </section>
@@ -464,14 +456,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
       <label>Component / Description</label>
       <input id="serviceName" placeholder="e.g. Brake pad check, Annual Insurance, Front tyre replacement" required>
 
-      <div class="service-slider">
-        <div class="toolbar"><span>Remind at odometer</span><b id="serviceAtOdoValue">0 km</b></div>
-        <input id="serviceAtOdoSlider" type="range" min="0" max="50000" step="10" value="0">
-      </div>
-      <div class="service-slider">
-        <div class="toolbar"><span>Repeat interval</span><b id="serviceEveryKmValue">0 km</b></div>
-        <input id="serviceEveryKmSlider" type="range" min="0" max="10000" step="10" value="0">
-      </div>
       <div class="service-readings">
         <div><label>At Odo</label><input id="serviceAtOdo" type="number" min="0" placeholder="km"></div>
         <div><label>Every km</label><input id="serviceEveryKm" type="number" min="0" placeholder="km"></div>
