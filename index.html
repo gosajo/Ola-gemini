@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f1713">
 <link rel="manifest" href="manifest.json">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <title>RideLog — v8.4</title>
 <style>
 :root {
@@ -98,8 +95,7 @@ main { max-width: 1100px; margin: auto; padding: 4px 14px 100px; }
 .vehicle-chip:active { transform: scale(0.96); }
 .card {
   background: var(--grad-card);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 18px;
@@ -331,8 +327,7 @@ button { cursor: pointer; border: 0; font-family: var(--font-main); }
   left: 0;
   right: 0;
   background: var(--panel-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: space-around;
@@ -814,7 +809,27 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   <button data-tab="profile"><b>♙</b>Profile</button>
 </div>
 
-<script type="module" src="firebase-sync.js"></script>
+
 <script src="app.js"></script>
+<script>
+document.addEventListener('click', function(e) {
+  var btn = e.target && e.target.closest ? e.target.closest('[data-tab]') : null;
+  if (!btn) return;
+  var tabId = btn.getAttribute('data-tab');
+  if (!tabId) return;
+  e.preventDefault();
+  if (typeof window.showTab === 'function') {
+    window.showTab(tabId);
+  } else {
+    document.querySelectorAll('.tab').forEach(function(sec) {
+      sec.classList.toggle('hidden', sec.id !== tabId);
+    });
+    document.querySelectorAll('[data-tab]').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
+    });
+  }
+}, true);
+</script>
+<script type="module" src="firebase-sync.js"></script>
 </body>
 </html>
