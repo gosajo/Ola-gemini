@@ -1,0 +1,154 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCiPyOqTRr229Bc1nYzkjl5u9Y7cf3jjeg",
+  authDomain: "ola-gemini.firebaseapp.com",
+  projectId: "ola-gemini",
+  storageBucket: "ola-gemini.firebasestorage.app",
+  messagingSenderId: "743200372844",
+  appId: "1:743200372844:web:42785b2896cf94c5004049"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const firestore = getFirestore(app);
+const googleProvider = new GoogleAuthProvider();
+
+function getLocalDb() {
+  try {
+    return JSON.parse(localStorage.getItem("ridelog_db") || "null");
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalDb(data) {
+  try {
+    localStorage.setItem("ridelog_db", JSON.stringify(data));
+  } catch {}
+}
+
+function refreshAppUi() {
+  if (typeof renderAll === "function") renderAll();
+  else if (typeof render === "function") render();
+}
+
+function setSyncStatus(msg) {
+  const el = document.getElementById("syncStatusText");
+  if (el) el.textContent = msg;
+}
+
+window.RideLogCloud = {
+  getUser() {
+    return auth.currentUser;
+  },
+  async signIn(email, password) {
+    setSyncStatus("Signing in...");
+    const res = await signInWithEmailAndPassword(auth, email, password);
+    setSyncStatus("Signed in as " + res.user.email);
+    return res;
+  },
+  async signUp(email, password) {
+    setSyncStatus("Creating account...");
+    const res = await createUserWithEmailAndPassword(auth, email, password);
+    setSyncStatus("Account created for " + res.user.email);
+    return res;
+  },
+  async signInGoogle() {
+    setSyncStatus("Opening Google sign-in...");
+    const res = await signInWithPopup(auth, googleProvider);
+    setSyncStatus("Signed in as " + res.user.email);
+    return res;
+  },
+  async logout() {
+    await signOut(auth);
+    setSyncStatus("Signed out (using local browser storage)");
+  },
+  async pullState() {
+    const user = auth.currentUser;
+    if (!user) return null;
+    setSyncStatus("Pulling cloud data...");
+    const snap = await getDoc(doc(firestore, "users", user.uid, "state", "main"));
+    if (!snap.exists()) {
+      setSyncStatus("Connected — no cloud data yet, pushing local data");
+      const current = window.db || getLocalDb();
+      if (current) await this.pushState(current);
+      return null;
+    }
+    const remotePayload = snap.data().payload;
+    if (remotePayload) {
+      window.db = remotePayload;
+      saveLocalDb(remotePayload);
+      refreshAppUi();
+    }
+    setSyncStatus("Synced with cloud (" + user.email + ")");
+    return remotePayload;
+  },
+  async pushState(payload) {
+    const data = payload || window.db || getLocalDb();
+    if (!data) return false;
+    saveLocalDb(data);
+    const user = auth.currentUser;
+    if (!user) {
+      setSyncStatus("Saved locally (sign in to sync across devices)");
+      return false;
+    }
+    setSyncStatus("Syncing to cloud...");
+    await setDoc(
+      doc(firestore, "users", user.uid, "state", "main"),
+      { payload: data, updatedAt: new Date().toISOString() },
+      { merge: true }
+    );
+    setSyncStatus("Synced at " + new Date().toLocaleTimeString());
+    return true;
+  }
+};
+
+// Auto-wrap localStorage.setItem so any save in app.js automatically backs up & syncs
+const origSetItem = localStorage.setItem.bind(localStorage);
+let syncTimer = null;
+localStorage.setItem = function(key, value) {
+  origSetItem(key, value);
+  if (key === "ridelog_db" && auth.currentUser) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      try {
+        const parsed = JSON.parse(value);
+        window.RideLogCloud.pushState(parsed);
+      } catch {}
+    }, 600);
+  }
+};
+
+onAuthStateChanged(auth, async (user) => {
+  const signedOutBox = document.getElementById("cloudSignedOutBox");
+  const signedInBox = document.getElementById("cloudSignedInBox");
+  const emailLabel = document.getElementById("cloudUserEmail");
+
+  if (user) {
+    if (signedOutBox) signedOutBox.classList.add("hidden");
+    if (signedInBox) signedInBox.classList.remove("hidden");
+    if (emailLabel) emailLabel.textContent = user.email || "Signed in";
+    await window.RideLogCloud.pullState();
+  } else {
+    if (signedOutBox) signedOutBox.classList.remove("hidden");
+    if (signedInBox) signedInBox.classList.add("hidden");
+    if (emailLabel) emailLabel.textContent = "";
+    setSyncStatus("Not signed in — entries stay on this device until you sign in");
+  }
+});

@@ -656,8 +656,30 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <button class="primary" style="margin-top:12px">Add Vehicle</button>
   </form>
 </div>
+<div class="card" id="cloudSyncCard">
+  <h2>Cloud Sync (Mobile &amp; Tablet)</h2>
+  <div class="muted" id="syncStatusText">Checking sync status...</div>
+  <div id="cloudSignedOutBox" style="margin-top:12px">
+    <label>Email</label>
+    <input id="cloudEmail" type="email" placeholder="you@example.com">
+    <label>Password</label>
+    <input id="cloudPassword" type="password" placeholder="At least 6 characters">
+    <div class="actions" style="margin-top:12px">
+      <button type="button" class="primary" id="cloudLoginBtn">Sign In</button>
+      <button type="button" class="btn" id="cloudSignUpBtn">Create Account</button>
+      <button type="button" class="btn" id="cloudGoogleBtn">Continue with Google</button>
+    </div>
+  </div>
+  <div id="cloudSignedInBox" class="hidden" style="margin-top:12px">
+    <div class="muted">Account: <strong id="cloudUserEmail"></strong></div>
+    <div class="actions" style="margin-top:12px">
+      <button type="button" class="primary" id="cloudSyncNowBtn">Sync Now</button>
+      <button type="button" class="btn" id="cloudLogoutBtn">Sign Out</button>
+    </div>
+  </div>
+</div>
 <div class="card">
-  <h2>Profile & Parameters</h2>
+  <h2>Profile &amp; Parameters</h2>
   <label>Selected Vehicle</label><input id="profileName">
   <label>Registration Number</label><input id="profileReg">
   <label>Assumed Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1">
@@ -682,6 +704,39 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   <button data-tab="profile"><b>♙</b>Profile</button>
 </div>
 
+<script>
+(function() {
+  const emailEl = document.getElementById("cloudEmail");
+  const passEl = document.getElementById("cloudPassword");
+  const statusEl = document.getElementById("syncStatusText");
+  const showErr = (e) => {
+    if (statusEl) statusEl.textContent = (e && e.message) ? e.message : "Sync error";
+  };
+  document.getElementById("cloudLoginBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.signIn(emailEl.value.trim(), passEl.value); }
+    catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudSignUpBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.signUp(emailEl.value.trim(), passEl.value); }
+    catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudGoogleBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.signInGoogle(); }
+    catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudSyncNowBtn")?.addEventListener("click", async () => {
+    try {
+      await window.RideLogCloud.pushState(window.db);
+      await window.RideLogCloud.pullState();
+    } catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudLogoutBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.logout(); }
+    catch (e) { showErr(e); }
+  });
+})();
+</script>
+<script type="module" src="firebase-sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
