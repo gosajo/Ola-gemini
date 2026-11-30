@@ -48,8 +48,7 @@ function saveLocalDb(data) {
 
 function refreshAppUi() {
   if (typeof window.applyCloudDb === "function") window.applyCloudDb(window.db);
-  else if (typeof renderAll === "function") renderAll();
-  else if (typeof render === "function") render();
+  else if (typeof window.renderAll === "function") window.renderAll();
 }
 
 function setSyncStatus(msg) {
@@ -69,24 +68,24 @@ window.RideLogCloud = {
   async signIn(email, password) {
     setSyncStatus("Signing in...");
     const res = await signInWithEmailAndPassword(auth, email, password);
-    setSyncStatus("Signed in as " + res.user.email);
+    setSyncStatus("Signed in");
     return res;
   },
   async signUp(email, password) {
     setSyncStatus("Creating account...");
     const res = await createUserWithEmailAndPassword(auth, email, password);
-    setSyncStatus("Account created for " + res.user.email);
+    setSyncStatus("Account created");
     return res;
   },
   async signInGoogle() {
     setSyncStatus("Opening Google sign-in...");
     const res = await signInWithPopup(auth, googleProvider);
-    setSyncStatus("Signed in as " + res.user.email);
+    setSyncStatus("Signed in");
     return res;
   },
   async logout() {
     await signOut(auth);
-    setSyncStatus("Signed out (using local browser storage)");
+    setSyncStatus("Signed out (using local storage)");
   },
   async pullState() {
     const user = auth.currentUser;
@@ -97,10 +96,10 @@ window.RideLogCloud = {
       if (!snap.exists()) {
         const current = window.db || getLocalDb();
         if (!current) {
-          setSyncStatus("Connected — no local ride data yet. Log a ride or tap Sync Now.");
+          setSyncStatus("Connected — ready to sync.");
           return null;
         }
-        setSyncStatus("Connected — no cloud data yet, pushing local data...");
+        setSyncStatus("Connected — pushing initial data...");
         await this.pushState(current);
         return null;
       }
@@ -110,7 +109,7 @@ window.RideLogCloud = {
         saveLocalDb(remotePayload);
         refreshAppUi();
       }
-      setSyncStatus("Synced with cloud (" + user.email + ")");
+      setSyncStatus("Synced with cloud");
       return remotePayload;
     } catch (err) {
       setSyncStatus("Pull failed — " + formatErr(err));
@@ -120,14 +119,14 @@ window.RideLogCloud = {
   async pushState(payload) {
     const data = payload || window.db || getLocalDb();
     if (!data) {
-      setSyncStatus("Nothing to push yet — save a ride or profile change first.");
+      setSyncStatus("Nothing to push yet.");
       return false;
     }
     window.db = data;
     saveLocalDb(data);
     const user = auth.currentUser;
     if (!user) {
-      setSyncStatus("Saved locally (sign in to sync across devices)");
+      setSyncStatus("Saved locally");
       return false;
     }
     setSyncStatus("Syncing to cloud...");
@@ -137,7 +136,7 @@ window.RideLogCloud = {
         { payload: data, updatedAt: new Date().toISOString() },
         { merge: true }
       );
-      setSyncStatus("Synced at " + new Date().toLocaleTimeString());
+      setSyncStatus("Synced at " + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}));
       return true;
     } catch (err) {
       setSyncStatus("Push failed — " + formatErr(err));
@@ -146,38 +145,52 @@ window.RideLogCloud = {
   }
 };
 
-const origSetItem = localStorage.setItem.bind(localStorage);
-let syncTimer = null;
-localStorage.setItem = function(key, value) {
-  origSetItem(key, value);
-  if ((key === DB_KEY || key === "ridelog_db") && auth.currentUser) {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      try {
-        const parsed = JSON.parse(value);
-        window.db = parsed;
-        window.RideLogCloud.pushState(parsed);
-      } catch (err) {
-        setSyncStatus("Auto-sync error — " + formatErr(err));
-      }
-    }, 600);
+window.addEventListener("pagehide", () => {
+  if (auth.currentUser && window.db) {
+    window.RideLogCloud.pushState(window.db);
   }
-};
+});
 
 onAuthStateChanged(auth, async (user) => {
   const signedOutBox = document.getElementById("cloudSignedOutBox");
   const signedInBox = document.getElementById("cloudSignedInBox");
-  const emailLabel = document.getElementById("cloudUserEmail");
 
   if (user) {
     if (signedOutBox) signedOutBox.classList.add("hidden");
     if (signedInBox) signedInBox.classList.remove("hidden");
-    if (emailLabel) emailLabel.textContent = user.email || "Signed in";
     await window.RideLogCloud.pullState();
   } else {
     if (signedOutBox) signedOutBox.classList.remove("hidden");
     if (signedInBox) signedInBox.classList.add("hidden");
-    if (emailLabel) emailLabel.textContent = "";
-    setSyncStatus("Not signed in — entries stay on this device until you sign in");
+    setSyncStatus("Not signed in (entries saved on this device)");
   }
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  const emailEl = document.getElementById("cloudEmail");
+  const passEl = document.getElementById("cloudPassword");
+  const showErr = (e) => setSyncStatus((e && e.message) ? e.message : "Sync error");
+
+  document.getElementById("cloudLoginBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.signIn(emailEl.value.trim(), passEl.value); }
+    catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudSignUpBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.signUp(emailEl.value.trim(), passEl.value); }
+    catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudGoogleBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.signInGoogle(); }
+    catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudSyncNowBtn")?.addEventListener("click", async () => {
+    try {
+      await window.RideLogCloud.pushState(window.db);
+      await window.RideLogCloud.pullState();
+    } catch (e) { showErr(e); }
+  });
+  document.getElementById("cloudLogoutBtn")?.addEventListener("click", async () => {
+    try { await window.RideLogCloud.logout(); }
+    catch (e) { showErr(e); }
+  });
 });
