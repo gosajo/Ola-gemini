@@ -12,7 +12,7 @@ let v=()=>db.vehicles.find(x=>x.id===db.selected);
 window.db=db;
 const persist=()=>{window.db=db;localStorage.setItem(KEY,JSON.stringify(db))};
 window.applyCloudDb=nextDb=>{if(!nextDb||!Array.isArray(nextDb.vehicles))return;db=nextDb;if(!db.ownerName)db.ownerName='Gowtham';if(typeof db.ownerPhone!=='string')db.ownerPhone='';window.db=db;if(!db.selected||!db.vehicles.some(x=>x.id===db.selected))db.selected=db.vehicles[0]?.id||null;initChargeDate();renderAll()};
-const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id).value||0);
+const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id)?.value||0);
 const estimatedEnergy=(from,to)=>{let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(v().batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(v().chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
 const currentOdo=()=>v().rides.length?Math.max(...v().rides.map(r=>Number(r.odo)||0)):0;
 const sorted=()=>[...v().rides].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.odo)-Number(b.odo));
@@ -35,19 +35,17 @@ function showTab(t){
   window.scrollTo(0,0);
 }
 window.showTab=showTab;
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 
-$('themeToggle').onclick=()=>{db.theme=db.theme==='dark'?'light':'dark';applyTheme();persist()};
+if($('themeToggle'))$('themeToggle').onclick=()=>{db.theme=db.theme==='dark'?'light':'dark';applyTheme();persist()};
 function applyTheme(){
   document.documentElement.dataset.theme=db.theme||'light';
-  $('themeToggle').textContent=db.theme==='dark'?'☀':'☾';
+  if($('themeToggle'))$('themeToggle').textContent=db.theme==='dark'?'☀':'☾';
 }
 
-$('vehicleSwitch').onclick=()=>{
-  let names=db.vehicles.map((x,i)=>`${i+1}. ${x.name} (${x.reg||'no reg'})`).join('
-');
-  let pick=prompt('Switch vehicle. Enter number:
-'+names);
+if($('vehicleSwitch'))$('vehicleSwitch').onclick=()=>{
+  let names=db.vehicles.map((x,i)=>`${i+1}. ${x.name} (${x.reg||'no reg'})`).join('\n');
+  let pick=prompt('Switch vehicle. Enter number:\n'+names);
   let n=Number(pick)-1;
   if(Number.isInteger(n)&&db.vehicles[n]){
     db.selected=db.vehicles[n].id;
@@ -88,6 +86,7 @@ function triggerNotifications(){
   dueServices.forEach(s=>messages.push(`🔧 Service due: ${s.name} (${s.atOdo?'At '+s.atOdo+' km':''} ${s.dueDate?'by '+s.dueDate:''})`));
 
   let listEl = $('smartNotificationsList');
+  if(!listEl) return;
   if(messages.length) {
     listEl.innerHTML = messages.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)">${esc(m)}</div>`).join('');
     if('Notification' in window && Notification.permission === 'granted'){
@@ -127,50 +126,50 @@ function renderHome(){
   let used=last?Math.max(0,Math.min(100-battery,bFrom-battery)):0;
   let total=battery+used;
 
-  $('batteryFromText').textContent=last?bFrom+'%':'—%';
-  $('batteryText').textContent=last?battery+'%':'—%';
-  $('batteryRing').style.setProperty('--charged',battery+'%');
-  $('batteryRing').style.setProperty('--total',total+'%');
-  $('lastChargeDate').textContent=last?formatReadableDate(last.date):'—';
-  $('homeOdo').textContent=odo?Math.round(odo).toLocaleString()+' km':'— km';
-  $('homeDistance').textContent=last?lastDist.toFixed(1)+' km':'— km';
-  $('homeEfficiency').textContent=avg?avg.toFixed(2)+' km/kWh':'— km/kWh';
-  $('homeCostKm').textContent=dist?fmt(cost/dist):'—';
-  $('homeUnits').textContent=last?(Number(last.energy)||0).toFixed(2)+' kWh':'— kWh';
-  $('homeCost').textContent=last?fmt(getRideCost(last)):'—';
-  $('rideCount').textContent=rides.length+' entries';
+  if($('batteryFromText'))$('batteryFromText').textContent=last?bFrom+'%':'—%';
+  if($('batteryText'))$('batteryText').textContent=last?battery+'%':'—%';
+  if($('batteryRing')){$('batteryRing').style.setProperty('--charged',battery+'%');$('batteryRing').style.setProperty('--total',total+'%')}
+  if($('lastChargeDate'))$('lastChargeDate').textContent=last?formatReadableDate(last.date):'—';
+  if($('homeOdo'))$('homeOdo').textContent=odo?Math.round(odo).toLocaleString()+' km':'— km';
+  if($('homeDistance'))$('homeDistance').textContent=last?lastDist.toFixed(1)+' km':'— km';
+  if($('homeEfficiency'))$('homeEfficiency').textContent=avg?avg.toFixed(2)+' km/kWh':'— km/kWh';
+  if($('homeCostKm'))$('homeCostKm').textContent=dist?fmt(cost/dist):'—';
+  if($('homeUnits'))$('homeUnits').textContent=last?(Number(last.energy)||0).toFixed(2)+' kWh':'— kWh';
+  if($('homeCost'))$('homeCost').textContent=last?fmt(getRideCost(last)):'—';
+  if($('rideCount'))$('rideCount').textContent=rides.length+' entries';
 
   let due=v().services.filter(s=>s.atOdo&&odo>=s.atOdo||s.dueDate&&s.dueDate<=new Date().toISOString().slice(0,10));
-  $('nextService').textContent=due.length?due.map(s=>s.name+' · due').join(' | '):(v().services[0]?.name+' · '+(v().services[0]?.atOdo?Math.max(0,Math.round(v().services[0].atOdo-odo))+' km left':'date reminder'))||'No reminders set.';
+  if($('nextService'))$('nextService').textContent=due.length?due.map(s=>s.name+' · due').join(' | '):(v().services[0]?.name+' · '+(v().services[0]?.atOdo?Math.max(0,Math.round(v().services[0].atOdo-odo))+' km left':'date reminder'))||'No reminders set.';
 
   triggerNotifications();
 }
 
 function previewCalc(){
+  if(!$('currentOdo'))return;
   let prev=Math.round(currentOdo()),now=Math.round(val('currentOdo')),distance=now-prev,energy=estimatedEnergy(val('batteryFrom'),val('batteryTo')),rate=val('electricRate');
-  let src=$('chargeSource').value;
+  let src=$('chargeSource')?.value||'Home Grid';
   let cRate=(src==='Home Solar'||src==='Office / Free')?0:rate;
   let bFrom=Math.round(val('batteryFrom')),bTo=Math.round(val('batteryTo'));
-  $('energy').value=energy.toFixed(2);
-  $('batteryFromValue').textContent=String(bFrom);
-  $('batteryToValue').textContent=String(bTo);
-  $('currentOdoValue').textContent=now.toLocaleString();
-  $('calcDistance').textContent=distance>=0?distance+' km':'Check odometer';
-  $('calcEfficiency').textContent=energy>0&&distance>=0?(distance/energy).toFixed(2)+' km/kWh':'—';
-  $('calcCost').textContent=fmt(energy*cRate);
-  $('calcCostKm').textContent=distance>0?fmt(energy*cRate/distance):'—';
+  if($('energy'))$('energy').value=energy.toFixed(2);
+  if($('batteryFromValue'))$('batteryFromValue').textContent=String(bFrom);
+  if($('batteryToValue'))$('batteryToValue').textContent=String(bTo);
+  if($('currentOdoValue'))$('currentOdoValue').textContent=now.toLocaleString();
+  if($('calcDistance'))$('calcDistance').textContent=distance>=0?distance+' km':'Check odometer';
+  if($('calcEfficiency'))$('calcEfficiency').textContent=energy>0&&distance>=0?(distance/energy).toFixed(2)+' km/kWh':'—';
+  if($('calcCost'))$('calcCost').textContent=fmt(energy*cRate);
+  if($('calcCostKm'))$('calcCostKm').textContent=distance>0?fmt(energy*cRate/distance):'—';
 }
-['currentOdo','batteryFrom','batteryTo','electricRate','chargeSource'].forEach(id=>$(id).addEventListener('input',previewCalc));
+['currentOdo','batteryFrom','batteryTo','electricRate','chargeSource'].forEach(id=>{if($(id))$(id).addEventListener('input',previewCalc)});
 
 window.stepVal=(id,delta,min,max)=>{
-  let el=$(id);
+  let el=$(id);if(!el)return;
   let next=Math.min(max,Math.max(min,Math.round(Number(el.value)||0)+delta));
   el.value=next;
   previewCalc();
 };
 
 window.stepOdo=delta=>{
-  let el=$('currentOdo');
+  let el=$('currentOdo');if(!el)return;
   let min=Math.round(Number(el.min)||0);
   let max=Math.round(Number(el.max)||min);
   let next=Math.min(max,Math.max(min,Math.round(Number(el.value)||0)+delta));
@@ -179,18 +178,20 @@ window.stepOdo=delta=>{
 };
 
 function configureOdoSlider(value=currentOdo(),editing=false){
-  let slider=$('currentOdo'),base=Math.round(currentOdo()),range=Math.round(Number(v().maxRange)||(/punch/i.test(v().name)?450:180));
+  let slider=$('currentOdo');if(!slider)return;
+  let base=Math.round(currentOdo()),range=Math.round(Number(v().maxRange)||(/punch/i.test(v().name)?450:180));
   let valNum=Math.round(Number(value)||0);
   slider.min=editing?Math.max(0,valNum-range):base;
   slider.max=Math.max(valNum+range,base+range,range);
   slider.step='1';
   slider.value=valNum;
-  $('odoRangeHint').textContent=`Slide from ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()}`;
+  if($('odoRangeHint'))$('odoRangeHint').textContent=`Slide from ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()}`;
   previewCalc();
 }
 
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function setChargeDate(iso){
+  if(!$('chargeYear'))return;
   let parts=String(iso||new Date().toISOString().slice(0,10)).split('-').map(Number),y=parts[0]||new Date().getFullYear(),m=parts[1]||1,d=parts[2]||1;
   $('chargeYear').value=String(y);
   $('chargeMonth').value=String(m);
@@ -200,17 +201,19 @@ function setChargeDate(iso){
 }
 
 function populateChargeDays(){
+  if(!$('chargeDay'))return;
   let y=Number($('chargeYear').value)||new Date().getFullYear(),m=Number($('chargeMonth').value)||1,max=new Date(y,m,0).getDate(),day=$('chargeDay').value||'1';
   $('chargeDay').innerHTML=Array.from({length:max},(_,i)=>`<option value="${i+1}">${String(i+1).padStart(2,'0')}</option>`).join('');
   $('chargeDay').value=String(Math.min(Number(day)||1,max));
 }
 
 function syncChargeDate(){
-  let y=Number($('chargeYear').value),m=Number($('chargeMonth').value),d=Number($('chargeDay').value);
-  if(y&&m&&d)$('chargeDate').value=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  let y=Number($('chargeYear')?.value),m=Number($('chargeMonth')?.value),d=Number($('chargeDay')?.value);
+  if(y&&m&&d&&$('chargeDate'))$('chargeDate').value=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 }
 
 function initChargeDate(){
+  if(!$('chargeYear')||!$('chargeMonth'))return;
   let now=new Date(),year=now.getFullYear(),years=new Set(Array.from({length:21},(_,i)=>year-15+i));
   db.vehicles.flatMap(x=>x.rides||[]).forEach(r=>{let y=Number(String(r.date||'').slice(0,4));if(y>=1900)years.add(y)});
   $('chargeYear').innerHTML=[...years].sort((a,b)=>a-b).map(y=>`<option value="${y}">${y}</option>`).join('');
@@ -221,7 +224,7 @@ function initChargeDate(){
   $('chargeYear').onchange=()=>{populateChargeDays();syncChargeDate()};
 }
 
-$('rideForm').onsubmit=e=>{
+if($('rideForm'))$('rideForm').onsubmit=e=>{
   e.preventDefault();
   let oldId=$('rideId').value,odo=Math.round(val('currentOdo')),previous=Math.round(currentOdo());
   if(odo<previous&&!oldId){alert('Current odometer cannot be lower than the last saved odometer.');return}
@@ -253,6 +256,7 @@ $('rideForm').onsubmit=e=>{
 };
 
 function resetRide(){
+  if(!$('rideForm'))return;
   $('rideForm').reset();
   $('rideId').value='';
   $('rideFormTitle').textContent='Log ride / charge';
@@ -268,7 +272,7 @@ function resetRide(){
   configureOdoSlider(currentOdo(),false);
   previewCalc();
 }
-$('rideCancel').onclick=resetRide;
+if($('rideCancel'))$('rideCancel').onclick=resetRide;
 
 function editRates(){
   let p=prompt('Petrol rate (₹/L)',v().petrolRate);if(p===null)return;
@@ -276,8 +280,8 @@ function editRates(){
   if(Number(p)<0||Number(e)<0||p===''||e===''){alert('Enter valid non-negative rates.');return}
   v().petrolRate=Number(p);
   v().electricRate=Number(e);
-  $('petrolRate').value=p;
-  $('electricRate').value=e;
+  if($('petrolRate'))$('petrolRate').value=p;
+  if($('electricRate'))$('electricRate').value=e;
   persist();
   previewCalc();
 }
@@ -286,30 +290,32 @@ window.editRates=editRates;
 function updateBulkControls(visibleRides){
   let validIds = new Set(v().rides.map(r=>r.id));
   selectedRideIds.forEach(id=>{if(!validIds.has(id))selectedRideIds.delete(id)});
-  let bar = $('rideBulkBar');
+  let bar = $('rideBulkBar');if(!bar)return;
   if(!v().rides.length){
     bar.classList.add('hidden');
     return;
   }
   bar.classList.remove('hidden');
   let selBtn = $('deleteSelectedRides');
-  selBtn.textContent = `Delete Selected (${selectedRideIds.size})`;
-  selBtn.disabled = selectedRideIds.size === 0;
-  selBtn.style.opacity = selectedRideIds.size === 0 ? '0.5' : '1';
+  if(selBtn){
+    selBtn.textContent = `Delete Selected (${selectedRideIds.size})`;
+    selBtn.disabled = selectedRideIds.size === 0;
+    selBtn.style.opacity = selectedRideIds.size === 0 ? '0.5' : '1';
+  }
   let allBox = $('selectAllRides');
-  allBox.checked = visibleRides.length > 0 && visibleRides.every(r => selectedRideIds.has(r.id));
+  if(allBox)allBox.checked = visibleRides.length > 0 && visibleRides.every(r => selectedRideIds.has(r.id));
 }
 
 window.toggleRideSelect = (id, checked) => {
   if(checked) selectedRideIds.add(id);
   else selectedRideIds.delete(id);
-  let q=$('rideSearch').value.toLowerCase();
+  let q=($('rideSearch')?.value||'').toLowerCase();
   let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   updateBulkControls(visible);
 };
 
-$('selectAllRides').onchange = e => {
-  let q=$('rideSearch').value.toLowerCase();
+if($('selectAllRides'))$('selectAllRides').onchange = e => {
+  let q=($('rideSearch')?.value||'').toLowerCase();
   let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   if(e.target.checked) visible.forEach(r => selectedRideIds.add(r.id));
   else visible.forEach(r => selectedRideIds.delete(r.id));
@@ -337,7 +343,8 @@ window.deleteAllRides = () => {
 };
 
 function renderRides(){
-  let q=$('rideSearch').value.toLowerCase(),chron=sorted(),rs=[...v().rides].sort((a,b)=>b.date.localeCompare(a.date)||b.odo-a.odo).filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  if(!$('rideHistory'))return;
+  let q=($('rideSearch')?.value||'').toLowerCase(),chron=sorted(),rs=[...v().rides].sort((a,b)=>b.date.localeCompare(a.date)||b.odo-a.odo).filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   updateBulkControls(rs);
   $('rideHistory').innerHTML=rs.length?rs.map(r=>{
     let ix=chron.findIndex(x=>x.id===r.id),d=ix>=0?Math.max(0,kmRide(r,ix)):0;
@@ -402,9 +409,9 @@ window.deleteRide=id=>{
     renderAll();
   }
 };
-$('rideSearch').oninput=renderRides;
+if($('rideSearch'))$('rideSearch').oninput=renderRides;
 
-$('serviceForm').onsubmit=e=>{
+if($('serviceForm'))$('serviceForm').onsubmit=e=>{
   e.preventDefault();
   let s={id:uid(),type:$('serviceType').value,name:$('serviceName').value,atOdo:val('serviceAtOdo'),everyKm:val('serviceEveryKm'),dueDate:$('serviceDueDate').value,everyDays:val('serviceEveryDays'),cost:val('serviceCost')};
   if(!s.atOdo&&!s.dueDate&&!s.everyKm&&!s.everyDays&&!s.cost){alert('Set at least an odometer, date, or cost.');return}
@@ -416,14 +423,15 @@ $('serviceForm').onsubmit=e=>{
 };
 
 function renderServices(){
+  if(!$('serviceHistory'))return;
   let odo=currentOdo(),now=new Date().toISOString().slice(0,10);
   let totalMaintCost=v().services.reduce((acc,s)=>acc+(Number(s.cost)||0),0);
   let rides=sorted(),dist=0,powerCost=0;
   rides.forEach((r,i)=>{dist+=Math.max(0,kmRide(r,i));powerCost+=getRideCost(r)});
   let tcoKm=dist? (powerCost+totalMaintCost)/dist : 0;
 
-  $('totalServiceCost').textContent=fmt(totalMaintCost);
-  $('totalTcoKm').textContent=dist?fmt(tcoKm):'—';
+  if($('totalServiceCost'))$('totalServiceCost').textContent=fmt(totalMaintCost);
+  if($('totalTcoKm'))$('totalTcoKm').textContent=dist?fmt(tcoKm):'—';
 
   let catTotals={};
   v().services.forEach(s=>{
@@ -431,7 +439,7 @@ function renderServices(){
     catTotals[t]=(catTotals[t]||0)+(Number(s.cost)||0);
   });
   let catHtml=Object.keys(catTotals).map(k=>`<b>${esc(k)}:</b> ${fmt(catTotals[k])}`).join(' · ');
-  $('expenseCategoryBreakdown').innerHTML=catHtml? `Category breakdown: ${catHtml}` : 'No categorized expenses yet.';
+  if($('expenseCategoryBreakdown'))$('expenseCategoryBreakdown').innerHTML=catHtml? `Category breakdown: ${catHtml}` : 'No categorized expenses yet.';
 
   $('serviceHistory').innerHTML=v().services.length?v().services.map(s=>{
     let dueKm=s.atOdo&&odo>=s.atOdo,dueDate=s.dueDate&&s.dueDate<=now;
@@ -489,10 +497,11 @@ window.deleteService=id=>{
 };
 
 function monthKey(d){return String(d||'').slice(0,7)}
-function statsVehicles(){let scope=$('statsScope').value;return scope==='all'?db.vehicles:db.vehicles.filter(x=>x.id===scope)}
+function statsVehicles(){let scope=$('statsScope')?.value;return scope==='all'?db.vehicles:db.vehicles.filter(x=>x.id===scope)}
 
 function populateStatsScopes(){
-  let select=$('statsScope'),current=select.value,opts=db.vehicles.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+  let select=$('statsScope');if(!select)return;
+  let current=select.value,opts=db.vehicles.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
   select.innerHTML=opts+'<option value="all">Combined · All Vehicles</option>';
   select.value=(current==='all'||db.vehicles.some(x=>x.id===current))?current:db.selected;
 }
@@ -534,6 +543,7 @@ function aggregateFor(vehicles,filter){
 function fmtEfficiency(n){return n>0?n.toFixed(2)+' km/kWh':'—'}
 
 function renderLongTermSavings(){
+  if(!$('longTermSavingsResults'))return;
   let pPrice = val('calcPetrolPrice') || 105;
   let pMil = val('calcPetrolMileage') || 40;
   let dist = val('calcProjectedKm') || 10000;
@@ -581,10 +591,11 @@ function renderLongTermSavings(){
   `;
 }
 
-['calcPetrolPrice','calcPetrolMileage','calcProjectedKm','calcPowerTariff'].forEach(id=>$(id).addEventListener('input',renderLongTermSavings));
+['calcPetrolPrice','calcPetrolMileage','calcProjectedKm','calcPowerTariff'].forEach(id=>{if($(id))$(id).addEventListener('input',renderLongTermSavings)});
 
 function renderStats(){
-  let m=$('statsMonth').value||new Date().toISOString().slice(0,7),year=$('statsYear').value||m.slice(0,4),vehicles=statsVehicles();
+  if(!$('statMonth'))return;
+  let m=$('statsMonth')?.value||new Date().toISOString().slice(0,7),year=$('statsYear')?.value||m.slice(0,4),vehicles=statsVehicles();
   let month=aggregateFor(vehicles,x=>x.month===m),yr=aggregateFor(vehicles,x=>x.year===year);
 
   $('statMonth').textContent=month.dist.toFixed(1)+' km';
@@ -643,7 +654,7 @@ function renderStats(){
     let tagRows=aggregateFor(vehicles,x=>x.year===year && x.tag===t);
     return `<div class="metric"><small>${esc(t)} Category</small><strong>${tagRows.dist.toFixed(1)} km · ${fmtEfficiency(tagRows.eff)}</strong></div>`;
   }).join('');
-  $('categoryBreakdown').innerHTML=`<div class="grid">${tagHtml}</div>`;
+  if($('categoryBreakdown'))$('categoryBreakdown').innerHTML=`<div class="grid">${tagHtml}</div>`;
 
   let monthAgg=Array.from({length:12},(_,i)=>{
     let key=year+'-'+String(i+1).padStart(2,'0');
@@ -651,7 +662,7 @@ function renderStats(){
   }),maxDist=Math.max(1,...monthAgg.map(x=>x.dist));
 
   const palettes=['pal-emerald','pal-teal','pal-amber'];
-  $('monthBars').innerHTML=`<div class="month-circle-grid">${monthAgg.map((x,idx)=>{
+  if($('monthBars'))$('monthBars').innerHTML=`<div class="month-circle-grid">${monthAgg.map((x,idx)=>{
     let mLabel=new Date(x.key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'});
     let pct=x.dist>0?Math.max(8,Math.min(100,Math.round(x.dist/maxDist*100))):0;
     let pal=palettes[idx%palettes.length];
@@ -664,7 +675,7 @@ function renderStats(){
   }).join('')}</div>`;
 
   let monthHighlights=monthAgg.filter(x=>x.energy>0&&x.dist>0).map(x=>({...x,eff:x.dist/x.energy})).sort((a,b)=>b.eff-a.eff);
-  $('efficiencyHighlights').innerHTML=monthHighlights.length?`<div class="grid">
+  if($('efficiencyHighlights'))$('efficiencyHighlights').innerHTML=monthHighlights.length?`<div class="grid">
     <div class="metric"><small>Best Efficiency Month</small><strong>${new Date(monthHighlights[0].key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'})} · ${monthHighlights[0].eff.toFixed(2)}</strong></div>
     <div class="metric"><small>Lowest Efficiency Month</small><strong>${new Date(monthHighlights[monthHighlights.length-1].key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'})} · ${monthHighlights[monthHighlights.length-1].eff.toFixed(2)}</strong></div>
   </div>`:'No efficiency highlights yet.';
@@ -673,10 +684,11 @@ function renderStats(){
     let a=aggregateFor([vehicle],x=>x.year===year);
     return `<tr><td>${esc(vehicle.name)}</td><td>${a.dist.toFixed(1)} km</td><td>${a.energy.toFixed(2)} kWh</td><td>${fmt(a.cost)}</td><td>${fmtEfficiency(a.eff)}</td><td>${fmt(a.saved)}</td></tr>`;
   }).join(''):'';
-  $('vehicleBreakdown').innerHTML=vehicles.length>1?`<h3>Vehicle Yearly Breakdown</h3><div style="overflow-x:auto"><table><thead><tr><th>Vehicle</th><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Savings</th></tr></thead><tbody>${breakdown}</tbody></table></div>`:'';
+  if($('vehicleBreakdown'))$('vehicleBreakdown').innerHTML=vehicles.length>1?`<h3>Vehicle Yearly Breakdown</h3><div style="overflow-x:auto"><table><thead><tr><th>Vehicle</th><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Savings</th></tr></thead><tbody>${breakdown}</tbody></table></div>`:'';
 }
 
 function populateStatsYears(){
+  if(!$('statsYear'))return;
   let years=new Set(db.vehicles.flatMap(x=>(x.rides||[]).map(r=>String(r.date||'').slice(0,4))).filter(x=>/^\d{4}$/.test(x)));
   years.add(new Date().getFullYear().toString());
   let current=$('statsYear').value||new Date().getFullYear().toString();
@@ -685,13 +697,13 @@ function populateStatsYears(){
 }
 
 populateStatsScopes();
-$('statsMonth').value=new Date().toISOString().slice(0,7);
-$('statsMonth').onchange=()=>{let y=$('statsMonth').value.slice(0,4);$('statsYear').value=y;renderStats()};
-$('statsYear').onchange=renderStats;
-$('statsScope').onchange=renderStats;
+if($('statsMonth'))$('statsMonth').value=new Date().toISOString().slice(0,7);
+if($('statsMonth'))$('statsMonth').onchange=()=>{let y=$('statsMonth').value.slice(0,4);if($('statsYear'))$('statsYear').value=y;renderStats()};
+if($('statsYear'))$('statsYear').onchange=renderStats;
+if($('statsScope'))$('statsScope').onchange=renderStats;
 
 function buildStatsPdf(period){
-  let vehicles=statsVehicles(),m=$('statsMonth').value,year=$('statsYear').value;
+  let vehicles=statsVehicles(),m=$('statsMonth')?.value,year=$('statsYear')?.value;
   let allRows=vehicles.flatMap(vehicleRideRows);
   let rows=allRows.filter(x=>period==='month'?x.month===m:x.year===year);
   let periodSummary=sumRows(rows);
@@ -777,44 +789,44 @@ function buildStatsPdf(period){
   </body></html>`);
   w.document.close();
 }
-$('makePdf').onclick=()=>buildStatsPdf('month');
-$('makeYearPdf').onclick=()=>buildStatsPdf('year');
+if($('makePdf'))$('makePdf').onclick=()=>buildStatsPdf('month');
+if($('makeYearPdf'))$('makeYearPdf').onclick=()=>buildStatsPdf('year');
 
-$('toggleProfileEditBtn').onclick=()=>{
-  const form=$('profileEditForm');
+if($('toggleProfileEditBtn'))$('toggleProfileEditBtn').onclick=()=>{
+  const form=$('profileEditForm');if(!form)return;
   const isHidden=form.classList.toggle('hidden');
   $('toggleProfileEditBtn').textContent=isHidden?'Edit':'Close';
 };
 
-$('exportToggleBtn').onclick=()=>{
-  $('exportOptionsBox').classList.toggle('hidden');
+if($('exportToggleBtn'))$('exportToggleBtn').onclick=()=>{
+  if($('exportOptionsBox'))$('exportOptionsBox').classList.toggle('hidden');
 };
 
 function renderProfile(){
   applyWelcomeName();
-  $('vehicleList').innerHTML=db.vehicles.map(x=>`<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg||'No reg')} · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id===db.selected?'Selected':'Switch'}</button></div>`).join('');
+  if($('vehicleList'))$('vehicleList').innerHTML=db.vehicles.map(x=>`<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg||'No reg')} · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id===db.selected?'Selected':'Switch'}</button></div>`).join('');
   const cap=v().batteryCapacity||4;
   const rng=v().maxRange||(/punch/i.test(v().name)?450:180);
   const mil=v().petrolMileage||40;
   const eff=v().chargeEfficiency||90;
 
-  $('sumOwnerName').textContent=db.ownerName||'Gowtham';
-  $('sumOwnerPhone').textContent=db.ownerPhone||'—';
-  $('sumPackRange').textContent=`${cap} kWh · ${rng} km`;
-  $('sumMileageEff').textContent=`${mil} km/L · ${eff}%`;
+  if($('sumOwnerName'))$('sumOwnerName').textContent=db.ownerName||'Gowtham';
+  if($('sumOwnerPhone'))$('sumOwnerPhone').textContent=db.ownerPhone||'—';
+  if($('sumPackRange'))$('sumPackRange').textContent=`${cap} kWh · ${rng} km`;
+  if($('sumMileageEff'))$('sumMileageEff').textContent=`${mil} km/L · ${eff}%`;
 
-  $('ownerName').value=db.ownerName||'Gowtham';
-  $('ownerPhone').value=db.ownerPhone||'';
-  $('profileName').value=v().name;
-  $('profileReg').value=v().reg;
-  $('petrolMileage').value=mil;
-  $('batteryCapacity').value=cap;
-  $('maxRange').value=rng;
-  $('chargeEfficiency').value=eff;
+  if($('ownerName'))$('ownerName').value=db.ownerName||'Gowtham';
+  if($('ownerPhone'))$('ownerPhone').value=db.ownerPhone||'';
+  if($('profileName'))$('profileName').value=v().name;
+  if($('profileReg'))$('profileReg').value=v().reg;
+  if($('petrolMileage'))$('petrolMileage').value=mil;
+  if($('batteryCapacity'))$('batteryCapacity').value=cap;
+  if($('maxRange'))$('maxRange').value=rng;
+  if($('chargeEfficiency'))$('chargeEfficiency').value=eff;
 }
 
 window.selectVehicle=id=>{db.selected=id;selectedRideIds.clear();persist();renderAll();showTab('home')};
-$('vehicleForm').onsubmit=e=>{
+if($('vehicleForm'))$('vehicleForm').onsubmit=e=>{
   e.preventDefault();
   let x=blankVehicle($('newVehicleName').value,$('newVehicleReg').value.trim().toUpperCase());
   db.vehicles.push(x);
@@ -826,23 +838,23 @@ $('vehicleForm').onsubmit=e=>{
   showTab('home');
 };
 
-$('saveProfile').onclick=()=>{
-  db.ownerName=$('ownerName').value.trim()||'Gowtham';
-  db.ownerPhone=$('ownerPhone').value.trim();
-  v().name=$('profileName').value.trim()||v().name;
-  v().reg=$('profileReg').value.trim().toUpperCase();
-  v().petrolMileage=Number($('petrolMileage').value)||0;
-  v().batteryCapacity=Number($('batteryCapacity').value)||4;
-  v().maxRange=Number($('maxRange').value)||(/punch/i.test(v().name)?450:180);
-  v().chargeEfficiency=Math.min(100,Math.max(1,Number($('chargeEfficiency').value)||90));
+if($('saveProfile'))$('saveProfile').onclick=()=>{
+  db.ownerName=($('ownerName')?.value||'').trim()||'Gowtham';
+  db.ownerPhone=($('ownerPhone')?.value||'').trim();
+  v().name=($('profileName')?.value||'').trim()||v().name;
+  v().reg=($('profileReg')?.value||'').trim().toUpperCase();
+  v().petrolMileage=Number($('petrolMileage')?.value)||0;
+  v().batteryCapacity=Number($('batteryCapacity')?.value)||4;
+  v().maxRange=Number($('maxRange')?.value)||(/punch/i.test(v().name)?450:180);
+  v().chargeEfficiency=Math.min(100,Math.max(1,Number($('chargeEfficiency')?.value)||90));
   persist();
-  $('profileEditForm').classList.add('hidden');
-  $('toggleProfileEditBtn').textContent='Edit';
+  if($('profileEditForm'))$('profileEditForm').classList.add('hidden');
+  if($('toggleProfileEditBtn'))$('toggleProfileEditBtn').textContent='Edit';
   renderAll();
   alert('Profile updated successfully.');
 };
 
-$('exportData').onclick=()=>{
+if($('exportData'))$('exportData').onclick=()=>{
   let a=document.createElement('a'),blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
   a.href=URL.createObjectURL(blob);
   a.download='ridelog-backup.json';
@@ -850,7 +862,7 @@ $('exportData').onclick=()=>{
   URL.revokeObjectURL(a.href);
 };
 
-$('exportCsv').onclick=()=>{
+if($('exportCsv'))$('exportCsv').onclick=()=>{
   let rows=[['Vehicle','Date','Odometer (km)','Battery From (%)','Battery To (%)','Energy (kWh)','Trip Tag','Charge Source','Start Location','End Location','Notes']];
   db.vehicles.forEach(veh=>{
     (veh.rides||[]).forEach(r=>{
@@ -869,8 +881,7 @@ $('exportCsv').onclick=()=>{
       ]);
     });
   });
-  let csvContent = rows.map(e => e.join(',')).join('
-');
+  let csvContent = rows.map(e => e.join(',')).join('\n');
   let blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   let a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -879,7 +890,7 @@ $('exportCsv').onclick=()=>{
   URL.revokeObjectURL(a.href);
 };
 
-$('importFile').onchange=async e=>{
+if($('importFile'))$('importFile').onchange=async e=>{
   try{
     let x=JSON.parse(await e.target.files[0].text());
     if(!Array.isArray(x.vehicles)||!x.vehicles.length)throw 0;
@@ -900,10 +911,10 @@ function renderAll(){
     });
   });
   let x=v();
-  $('vehicleSwitch').textContent=x.name+' ▾';
+  if($('vehicleSwitch'))$('vehicleSwitch').textContent=x.name+' ▾';
   populateStatsScopes();
-  $('petrolRate').value=x.petrolRate;
-  $('electricRate').value=x.electricRate;
+  if($('petrolRate'))$('petrolRate').value=x.petrolRate;
+  if($('electricRate'))$('electricRate').value=x.electricRate;
   resetRide();
   renderHome();
   renderRides();
