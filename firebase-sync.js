@@ -24,6 +24,7 @@ const firebaseConfig = {
   appId: "1:743200372844:web:42785b2896cf94c5004049"
 };
 
+const DB_KEY = "ridelog_v2";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestore = getFirestore(app);
@@ -31,7 +32,7 @@ const googleProvider = new GoogleAuthProvider();
 
 function getLocalDb() {
   try {
-    return JSON.parse(localStorage.getItem("ridelog_db") || "null");
+    return JSON.parse(localStorage.getItem(DB_KEY) || localStorage.getItem("ridelog_db") || "null");
   } catch {
     return null;
   }
@@ -39,12 +40,15 @@ function getLocalDb() {
 
 function saveLocalDb(data) {
   try {
-    localStorage.setItem("ridelog_db", JSON.stringify(data));
+    const raw = JSON.stringify(data);
+    localStorage.setItem(DB_KEY, raw);
+    window.db = data;
   } catch {}
 }
 
 function refreshAppUi() {
-  if (typeof renderAll === "function") renderAll();
+  if (typeof window.applyCloudDb === "function") window.applyCloudDb(window.db);
+  else if (typeof renderAll === "function") renderAll();
   else if (typeof render === "function") render();
 }
 
@@ -119,6 +123,7 @@ window.RideLogCloud = {
       setSyncStatus("Nothing to push yet — save a ride or profile change first.");
       return false;
     }
+    window.db = data;
     saveLocalDb(data);
     const user = auth.currentUser;
     if (!user) {
@@ -145,11 +150,12 @@ const origSetItem = localStorage.setItem.bind(localStorage);
 let syncTimer = null;
 localStorage.setItem = function(key, value) {
   origSetItem(key, value);
-  if (key === "ridelog_db" && auth.currentUser) {
+  if ((key === DB_KEY || key === "ridelog_db") && auth.currentUser) {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       try {
         const parsed = JSON.parse(value);
+        window.db = parsed;
         window.RideLogCloud.pushState(parsed);
       } catch (err) {
         setSyncStatus("Auto-sync error — " + formatErr(err));
