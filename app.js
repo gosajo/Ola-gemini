@@ -100,7 +100,7 @@ function renderHome(){
   let battery=last?Math.max(0,Math.min(100,Math.round(Number(last.bTo)||0))):0;
   let used=last?Math.max(0,Math.min(100-battery,(Number(last.bFrom)||0)-(Number(last.bTo)||0))):0;
   let total=battery+used;
-  
+
   $('batteryText').textContent=last?battery+'%':'—%';
   $('batteryRing').style.setProperty('--charged',battery+'%');
   $('batteryRing').style.setProperty('--total',total+'%');
@@ -265,10 +265,10 @@ function renderRides(){
     return `<div class="entry">
       <div class="history-head">
         <div>
-          <b>${r.date} · ${Math.round(d)} km</b>${routeInfo}
+          <b>${esc(r.date)} · ${Math.round(d)} km</b>${routeInfo}
           <div style="margin-top:2px">
-            <span class="pill tag">${r.tag||'City'}</span>
-            <span class="pill tag">${r.chargeSource||'Home Grid'}</span>
+            <span class="pill tag">${esc(r.tag||'City')}</span>
+            <span class="pill tag">${esc(r.chargeSource||'Home Grid')}</span>
           </div>
         </div>
         <button class="history-toggle" aria-label="Show details" onclick="toggleRideDetails('${r.id}',this)">⌄</button>
@@ -292,6 +292,7 @@ window.toggleRideDetails=(id,btn)=>{
 };
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function csvCell(v){return `"${String(v??'').replace(/"/g,'""')}"`}
 
 window.editRide=id=>{
   let r=v().rides.find(x=>x.id===id);if(!r)return;
@@ -357,7 +358,7 @@ function renderServices(){
   let rides=sorted(),dist=0,powerCost=0;
   rides.forEach((r,i)=>{dist+=Math.max(0,kmRide(r,i));powerCost+=getRideCost(r)});
   let tcoKm=dist? (powerCost+totalMaintCost)/dist : 0;
-  
+
   $('totalServiceCost').textContent=fmt(totalMaintCost);
   $('totalTcoKm').textContent=dist?fmt(tcoKm):'—';
 
@@ -366,7 +367,7 @@ function renderServices(){
     let t=s.type||'Servicing';
     catTotals[t]=(catTotals[t]||0)+(Number(s.cost)||0);
   });
-  let catHtml=Object.keys(catTotals).map(k=>`<b>${k}:</b> ${fmt(catTotals[k])}`).join(' · ');
+  let catHtml=Object.keys(catTotals).map(k=>`<b>${esc(k)}:</b> ${fmt(catTotals[k])}`).join(' · ');
   $('expenseCategoryBreakdown').innerHTML=catHtml? `Category breakdown: ${catHtml}` : 'No categorized expenses yet.';
 
   $('serviceHistory').innerHTML=v().services.length?v().services.map(s=>{
@@ -376,14 +377,14 @@ function renderServices(){
       <div class="toolbar">
         <div>
           <b>${esc(s.name)}</b>
-          <span class="pill tag" style="margin-left:4px">${s.type||'Servicing'}</span>
+          <span class="pill tag" style="margin-left:4px">${esc(s.type||'Servicing')}</span>
         </div>
         <span class="pill ${isDue?'due':''}">${isDue?'DUE':'Recorded'}</span>
       </div>
       <div class="muted" style="margin-top:4px">
-        ${s.atOdo?'At '+s.atOdo.toLocaleString()+' km':''}
-        ${s.everyKm?' · Repeat every '+s.everyKm+' km':''}
-        ${s.dueDate?' · Date '+s.dueDate:''}
+        ${s.atOdo?'At '+Number(s.atOdo).toLocaleString()+' km':''}
+        ${s.everyKm?' · Repeat every '+Number(s.everyKm).toLocaleString()+' km':''}
+        ${s.dueDate?' · Date '+esc(s.dueDate):''}
         ${s.cost?' · Cost '+fmt(s.cost):''}
       </div>
       <div class="actions">
@@ -476,16 +477,10 @@ function renderLongTermSavings(){
   let tariff = val('calcPowerTariff') || 8.5;
 
   let petrolCost = (dist / pMil) * pPrice;
-
-  // Vehicle 1: Ola S1 X (~40 km/kWh real efficiency, 4 kWh pack)
-  let olaEff = 35; 
-  let olaUnits = dist / olaEff;
-  let olaCost = olaUnits * tariff;
-
-  // Vehicle 2: Tata Punch EV (~8 km/kWh real efficiency, 40 kWh pack)
-  let punchEff = 7.5; 
-  let punchUnits = dist / punchEff;
-  let punchCost = punchUnits * tariff;
+  let olaEff = 35;
+  let olaCost = (dist / olaEff) * tariff;
+  let punchEff = 7.5;
+  let punchCost = (dist / punchEff) * tariff;
 
   $('longTermSavingsResults').innerHTML = `
     <div style="overflow-x:auto">
@@ -528,14 +523,14 @@ function renderLongTermSavings(){
 function renderStats(){
   let m=$('statsMonth').value||new Date().toISOString().slice(0,7),year=$('statsYear').value||m.slice(0,4),vehicles=statsVehicles();
   let month=aggregateFor(vehicles,x=>x.month===m),yr=aggregateFor(vehicles,x=>x.year===year);
-  
+
   $('statMonth').textContent=month.dist.toFixed(1)+' km';
   $('statMonthEnergy').textContent=month.energy.toFixed(2)+' kWh';
   $('statMonthCost').textContent=fmt(month.cost);
   $('statMonthEfficiency').textContent=fmtEfficiency(month.eff);
   $('statMonthRides').textContent=String(month.rides);
   $('statSavings').textContent=fmt(month.saved);
-  
+
   $('statYearDistance').textContent=yr.dist.toFixed(1)+' km';
   $('statYearEnergy').textContent=yr.energy.toFixed(2)+' kWh';
   $('statYearCost').textContent=fmt(yr.cost);
@@ -543,7 +538,6 @@ function renderStats(){
   $('statYearPetrol').textContent=fmt(yr.petrol);
   $('statYearSavings').textContent=fmt(yr.saved);
 
-  // Battery health & range tracking
   let rides=sorted();
   let validRides=rides.filter(r=>(Number(r.bFrom)-Number(r.bTo))>=30 && Number(r.odo)>0);
   if(validRides.length>=2){
@@ -559,13 +553,12 @@ function renderStats(){
     $('batteryRealizedRange').textContent = `${v().maxRange||180} km (theoretical)`;
   }
 
-  // Long-term savings rendering
   renderLongTermSavings();
 
   let tags=['City','Highway','Mixed','Eco'];
   let tagHtml=tags.map(t=>{
     let tagRows=aggregateFor(vehicles,x=>x.year===year && x.tag===t);
-    return `<div class="metric"><small>${t} Category</small><strong>${tagRows.dist.toFixed(1)} km · ${fmtEfficiency(tagRows.eff)}</strong></div>`;
+    return `<div class="metric"><small>${esc(t)} Category</small><strong>${tagRows.dist.toFixed(1)} km · ${fmtEfficiency(tagRows.eff)}</strong></div>`;
   }).join('');
   $('categoryBreakdown').innerHTML=`<div class="grid">${tagHtml}</div>`;
 
@@ -612,7 +605,7 @@ function buildStatsPdf(period){
   let label=period==='month'?new Date(m+'-01T00:00:00').toLocaleString('en-IN',{month:'long',year:'numeric'}):year;
   let title=period==='month'?'Monthly':'Yearly';
   let entries=rows.sort((a,b)=>a.date.localeCompare(b.date)||a.vehicle.name.localeCompare(b.vehicle.name)).map(x=>`<tr><td>${esc(x.vehicle.name)}</td><td>${esc(x.date)}</td><td>${Number(x.r.odo)||0}</td><td>${x.dist.toFixed(1)} km</td><td>${Number(x.r.bFrom)||0}% → ${Number(x.r.bTo)||0}%</td><td>${x.energy.toFixed(2)} kWh</td><td>${fmt(x.cost)}</td></tr>`).join('');
-  w.document.write(`<html><head><title>RideLog_${period}_${label}</title><style>body{font:14px sans-serif;padding:24px;color:#222}h1{color:#2e7d52}table{border-collapse:collapse;width:100%;margin:12px 0 20px}td,th{border:1px solid #ccc;padding:8px;text-align:left;font-size:12px}</style></head><body><h1>RideLog ${title} Report</h1><h2>${esc(label)}</h2><table><tr><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Estimated Petrol Cost</th><th>Estimated Savings</th></tr><tr><td>${s.dist.toFixed(1)} km</td><td>${s.energy.toFixed(2)} kWh</td><td>${fmt(s.cost)}</td><td>${fmtEfficiency(s.eff)}</td><td>${fmt(s.petrol)}</td><td>${fmt(s.saved)}</td></tr></table><h3>Detailed Entries</h3><table><tr><th>Vehicle</th><th>Date</th><th>Odometer</th><th>Distance</th><th>Battery</th><th>Energy</th><th>EV Cost</th></tr>${entries||'<tr><td colspan="7">No records found.</td></tr>'}</table><script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.write(`<html><head><title>RideLog_${period}_${esc(label)}</title><style>body{font:14px sans-serif;padding:24px;color:#222}h1{color:#2e7d52}table{border-collapse:collapse;width:100%;margin:12px 0 20px}td,th{border:1px solid #ccc;padding:8px;text-align:left;font-size:12px}</style></head><body><h1>RideLog ${title} Report</h1><h2>${esc(label)}</h2><table><tr><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Estimated Petrol Cost</th><th>Estimated Savings</th></tr><tr><td>${s.dist.toFixed(1)} km</td><td>${s.energy.toFixed(2)} kWh</td><td>${fmt(s.cost)}</td><td>${fmtEfficiency(s.eff)}</td><td>${fmt(s.petrol)}</td><td>${fmt(s.saved)}</td></tr></table><h3>Detailed Entries</h3><table><tr><th>Vehicle</th><th>Date</th><th>Odometer</th><th>Distance</th><th>Battery</th><th>Energy</th><th>EV Cost</th></tr>${entries||'<tr><td colspan="7">No records found.</td></tr>'}</table><script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
 }
 $('makePdf').onclick=()=>buildStatsPdf('month');
@@ -664,7 +657,19 @@ $('exportCsv').onclick=()=>{
   let rows=[['Vehicle','Date','Odometer (km)','Battery From (%)','Battery To (%)','Energy (kWh)','Trip Tag','Charge Source','Start Location','End Location','Notes']];
   db.vehicles.forEach(veh=>{
     (veh.rides||[]).forEach(r=>{
-      rows.push([veh.name, r.date, r.odo, r.bFrom, r.bTo, r.energy, r.tag||'City', r.chargeSource||'Home Grid', r.startLoc||'', r.endLoc||'', `"${(r.notes||'').replace(/"/g,'""')}"`]);
+      rows.push([
+        csvCell(veh.name),
+        csvCell(r.date),
+        csvCell(r.odo),
+        csvCell(r.bFrom),
+        csvCell(r.bTo),
+        csvCell(r.energy),
+        csvCell(r.tag||'City'),
+        csvCell(r.chargeSource||'Home Grid'),
+        csvCell(r.startLoc||''),
+        csvCell(r.endLoc||''),
+        csvCell(r.notes||'')
+      ]);
     });
   });
   let csvContent = rows.map(e => e.join(',')).join('\n');
