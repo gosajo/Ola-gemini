@@ -1,15 +1,17 @@
 {
-  "name": "RideLog — EV Companion v8.4",
+  "name": "RideLog – EV Tracker",
   "short_name": "RideLog",
-  "start_url": "./index.html",
+  "start_url": "./",
   "display": "standalone",
-  "background_color": "#0f1713",
-  "theme_color": "#0f1713",
+  "background_color": "#121614",
+  "theme_color": "#121614",
+  "description": "RideLog V8.0: EV ride, battery health, trip history, expense tracker & savings calculator",
   "icons": [
     {
       "src": "icon.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml"
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }
