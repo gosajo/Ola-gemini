@@ -53,14 +53,25 @@ function updateGreeting(){
 function showTab(t){
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==t));
   document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===t));
-  if(t==='stats')renderStats();
-  if(t==='service')renderServices();
-  if(t==='profile')renderProfile();
-  if(t==='rides')renderRides();
+  try {
+    if(t==='home')renderHome();
+    if(t==='stats')renderStats();
+    if(t==='service')renderServices();
+    if(t==='profile')renderProfile();
+    if(t==='rides')renderRides();
+  } catch (err) {
+    console.error('Tab render error:', err);
+  }
   window.scrollTo(0,0);
 }
 window.showTab=showTab;
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+document.querySelectorAll('[data-tab]').forEach(b=>{
+  b.addEventListener('click', (e)=>{
+    e.preventDefault();
+    const tabName = b.getAttribute('data-tab');
+    if(tabName) showTab(tabName);
+  });
+});
 
 $('themeToggle').onclick=()=>{db.theme=db.theme==='dark'?'light':'dark';applyTheme();persist()};
 function applyTheme(){
@@ -973,5 +984,18 @@ function renderAll(){
 }
 
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-initChargeDate();
-renderAll();
+
+function bootRideLog(){
+  try {
+    initChargeDate();
+    renderAll();
+  } catch (err) {
+    console.error('RideLog boot error:', err);
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootRideLog);
+} else {
+  bootRideLog();
+}
