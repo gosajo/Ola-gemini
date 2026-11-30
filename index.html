@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f1713">
 <link rel="manifest" href="manifest.json">
-<title>RideLog — EV Companion</title>
+<title>RideLog — EV Companion v8.3</title>
 <style>
 :root {
   --bg: #eef4f0;
@@ -29,7 +29,6 @@
   --grad-card: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(244,250,246,0.92) 100%);
   --shadow: 0 10px 28px -6px rgba(15, 42, 28, 0.08), 0 2px 6px -1px rgba(15, 42, 28, 0.04);
   --radius: 20px;
-  --font-main: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 [data-theme=dark] {
   --bg: #090e0b;
@@ -61,7 +60,7 @@ body {
     radial-gradient(circle at 92% 8%, rgba(13, 148, 136, 0.14), transparent 40%),
     var(--bg);
   color: var(--ink);
-  font: 15px/1.45 var(--font-main);
+  font: 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   min-height: 100vh;
 }
 header {
@@ -73,13 +72,14 @@ header {
   justify-content: space-between;
   gap: 12px;
 }
-.brand { font-weight: 800; letter-spacing: -0.4px; font-size: 21px; display: flex; align-items: center; gap: 8px; }
+.brand { font-weight: 850; letter-spacing: -0.4px; font-size: 22px; display: flex; align-items: center; gap: 8px; }
 .brand span {
   background: var(--grad-hero);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   font-weight: 900;
 }
+.sub { font-size: 12px; color: var(--muted); margin-top: 1px; font-weight: 500; }
 main { max-width: 1100px; margin: auto; padding: 4px 14px 100px; }
 .vehicle-chip {
   background: var(--accent2);
@@ -87,7 +87,7 @@ main { max-width: 1100px; margin: auto; padding: 4px 14px 100px; }
   border-radius: 30px;
   padding: 8px 15px;
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 750;
   font-size: 13px;
   box-shadow: 0 2px 10px rgba(15, 157, 88, 0.12);
   transition: transform 0.15s ease, background 0.2s ease;
@@ -115,7 +115,6 @@ main { max-width: 1100px; margin: auto; padding: 4px 14px 100px; }
 .hero-card .ring-inner .arrow-sep { color: #34d399; }
 .hero-card .ring-inner .to-pct { color: #ffffff; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.grid-2x2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .metric {
   background: var(--soft);
   border: 1px solid var(--line);
@@ -138,16 +137,16 @@ main { max-width: 1100px; margin: auto; padding: 4px 14px 100px; }
 .grid .metric:nth-child(2)::before { background: linear-gradient(90deg, var(--teal), #38bdf8); }
 .grid .metric:nth-child(3)::before { background: linear-gradient(90deg, var(--violet), #ec4899); }
 .grid .metric:nth-child(4)::before { background: linear-gradient(90deg, var(--amber), #f97316); }
-.metric small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; display: block; }
-.metric strong { font-size: 19px; display: block; margin-top: 5px; font-weight: 800; letter-spacing: -0.4px; }
+.metric small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 750; display: block; }
+.metric strong { font-size: 20px; display: block; margin-top: 5px; font-weight: 850; letter-spacing: -0.5px; }
 h2 { font-size: 18px; font-weight: 800; margin: 0 0 12px; letter-spacing: -0.2px; }
 h3 { font-size: 15px; font-weight: 750; margin: 0 0 10px; }
 .muted { color: var(--muted); font-size: 13px; }
 .big { font-size: 28px; font-weight: 850; letter-spacing: -1px; }
-label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin: 12px 0 6px; }
+label { display: block; font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin: 14px 0 6px; }
 input:not([type=range]):not([type=checkbox]), select {
   width: 100%;
-  padding: 11px 14px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);
@@ -238,7 +237,7 @@ button { cursor: pointer; border: 0; font-family: inherit; }
 .primary {
   background: var(--grad-hero);
   color: #ffffff;
-  padding: 12px 16px;
+  padding: 13px 18px;
   border-radius: 12px;
   font-weight: 800;
   font-size: 14px;
@@ -291,70 +290,14 @@ button { cursor: pointer; border: 0; font-family: inherit; }
   font-weight: 850;
 }
 .bottom b { font-size: 19px; line-height: 1; }
+.bar { height: 11px; background: var(--soft); border-radius: 20px; overflow: hidden; border: 1px solid var(--line); }
+.bar i { display: block; height: 100%; background: var(--grad-hero); border-radius: 20px; transition: width 0.35s ease; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th { background: var(--soft); color: var(--ink); font-weight: 800; }
 td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
-
-/* Circular month comparison rings with readings around */
-.month-circle-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 10px;
-}
-.month-orb {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 12px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-}
-.month-orb-top {
-  font-size: 11px;
-  font-weight: 750;
-  color: var(--muted);
-}
-.month-circle {
-  width: 74px;
-  height: 74px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  position: relative;
-  background: conic-gradient(var(--orb-color, #0f9d58) var(--pct, 0%), rgba(128,128,128,0.16) var(--pct, 0%) 100%);
-}
-.month-circle::before {
-  content: "";
-  position: absolute;
-  inset: 7px;
-  border-radius: 50%;
-  background: var(--panel);
-}
-.month-circle span {
-  position: relative;
-  z-index: 1;
-  font-size: 12px;
-  font-weight: 850;
-  color: var(--ink);
-  line-height: 1.15;
-}
-.month-orb-bot {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.month-orb.pal-emerald { --orb-color: #0f9d58; }
-.month-orb.pal-teal { --orb-color: #0d9488; }
-.month-orb.pal-amber { --orb-color: #d97706; }
-
 @media (min-width: 720px) {
   main { padding: 12px 24px 40px; }
   .grid { grid-template-columns: repeat(4, 1fr); }
-  .month-circle-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .layout { grid-template-columns: 1.1fr 0.9fr; }
   .bottom {
     position: static;
@@ -386,7 +329,8 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 <body>
 <header>
   <div>
-    <div class="brand" id="welcomeBrand">Welcome <span id="welcomeName">Gowtham</span></div>
+    <div class="brand">RideLog <span>⚡ v8.3</span></div>
+    <div class="sub">EV Ride, Battery & Expense Companion</div>
   </div>
   <div class="toolbar">
     <button class="vehicle-chip" id="vehicleSwitch">Ola S1 X ▾</button>
@@ -457,7 +401,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
         <select id="chargeYear" aria-label="Year"></select>
       </div>
       <input type="hidden" id="chargeDate">
-
+      
       <div class="row">
         <div>
           <label>Trip Category</label>
@@ -656,8 +600,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   <div class="grid">
     <div class="metric"><small>Battery Health Status</small><strong id="batteryHealthStatus">Good (100%)</strong></div>
     <div class="metric"><small>Est. Max Range Realized</small><strong id="batteryRealizedRange">— km</strong></div>
-    <div class="metric"><small>Prev Ride Comparison</small><strong id="batteryPrevCompare">—</strong></div>
-    <div class="metric"><small>Efficiency Trend vs Prev</small><strong id="batteryEffDelta">—</strong></div>
   </div>
 
   <h3 style="margin-top:22px">🧮 Long-Term Savings Calculator (Ola vs. Punch vs. Petrol)</h3>
@@ -714,10 +656,9 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <button class="primary" style="margin-top:12px">Add Vehicle</button>
   </form>
 </div>
-
 <div class="card" id="cloudSyncCard">
-  <h2>Cloud Sync</h2>
-  <div class="muted" id="syncStatusText">Ready</div>
+  <h2>Cloud Sync (Mobile &amp; Tablet)</h2>
+  <div class="muted" id="syncStatusText">Checking sync status...</div>
   <div id="cloudSignedOutBox" style="margin-top:12px">
     <label>Email</label>
     <input id="cloudEmail" type="email" placeholder="you@example.com">
@@ -730,57 +671,27 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     </div>
   </div>
   <div id="cloudSignedInBox" class="hidden" style="margin-top:12px">
-    <span class="hidden" id="cloudUserEmail"></span>
-    <div class="actions" style="margin-top:8px">
+    <div class="muted">Account: <strong id="cloudUserEmail"></strong></div>
+    <div class="actions" style="margin-top:12px">
       <button type="button" class="primary" id="cloudSyncNowBtn">Sync Now</button>
       <button type="button" class="btn" id="cloudLogoutBtn">Sign Out</button>
     </div>
   </div>
 </div>
-
 <div class="card">
-  <div class="toolbar">
-    <h2>Profile &amp; Parameters</h2>
-    <button type="button" class="btn" id="toggleProfileEditBtn">Edit</button>
-  </div>
-
-  <div class="grid-2x2" id="profileSummary2x2" style="margin-top:10px">
-    <div class="metric"><small>Name</small><strong id="sumOwnerName">Gowtham</strong></div>
-    <div class="metric"><small>Mobile Number</small><strong id="sumOwnerPhone">—</strong></div>
-    <div class="metric"><small>Pack / Range</small><strong id="sumPackRange">4 kWh · 180 km</strong></div>
-    <div class="metric"><small>Mileage / Eff.</small><strong id="sumMileageEff">40 km/L · 90%</strong></div>
-  </div>
-
-  <div id="profileEditForm" class="hidden" style="margin-top:12px">
-    <div class="row">
-      <div><label>Name</label><input id="ownerName" placeholder="Gowtham"></div>
-      <div><label>Mobile Number</label><input id="ownerPhone" type="tel" placeholder="+91 ..."></div>
-    </div>
-    <div class="row">
-      <div><label>Selected Vehicle</label><input id="profileName"></div>
-      <div><label>Registration Number</label><input id="profileReg"></div>
-    </div>
-    <div class="row">
-      <div><label>Assumed Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1"></div>
-      <div><label>Battery Capacity (kWh)</label><input id="batteryCapacity" type="number" min="0.1" step=".1"></div>
-    </div>
-    <div class="row">
-      <div><label>Max Range per Charge (km)</label><input id="maxRange" type="number" min="1" step="1"></div>
-      <div><label>Charging Loss / Efficiency (%)</label><input id="chargeEfficiency" type="number" min="1" max="100" step="1"></div>
-    </div>
-    <button class="primary" id="saveProfile" style="margin-top:14px">Save Profile</button>
-  </div>
-
-  <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-  <div class="actions">
-    <button type="button" class="btn" id="exportToggleBtn">Export</button>
-    <label class="btn" for="importFile" style="display:inline-block">Import Backup</label>
-    <input class="hidden" id="importFile" type="file" accept="application/json">
-  </div>
-  <div class="actions hidden" id="exportOptionsBox" style="margin-top:10px">
-    <button type="button" class="btn" id="exportData">Export JSON Backup</button>
-    <button type="button" class="btn" id="exportCsv">Export CSV Data</button>
-  </div>
+  <h2>Profile &amp; Parameters</h2>
+  <label>Selected Vehicle</label><input id="profileName">
+  <label>Registration Number</label><input id="profileReg">
+  <label>Assumed Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1">
+  <label>Battery Capacity (kWh)</label><input id="batteryCapacity" type="number" min="0.1" step=".1">
+  <label>Max Range per Charge (km)</label><input id="maxRange" type="number" min="1" step="1">
+  <label>Charging Loss Factor / Efficiency (%)</label><input id="chargeEfficiency" type="number" min="1" max="100" step="1">
+  <button class="primary" id="saveProfile" style="margin-top:14px">Save Profile</button>
+  <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+  <button class="btn" id="exportData">Export JSON Backup</button>
+  <button class="btn" id="exportCsv" style="margin-left:6px">Export CSV Data</button>
+  <label class="btn" for="importFile" style="display:inline-block;margin-left:6px">Import Backup</label>
+  <input class="hidden" id="importFile" type="file" accept="application/json">
 </div>
 </section>
 </main>

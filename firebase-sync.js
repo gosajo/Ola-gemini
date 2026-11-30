@@ -69,24 +69,24 @@ window.RideLogCloud = {
   async signIn(email, password) {
     setSyncStatus("Signing in...");
     const res = await signInWithEmailAndPassword(auth, email, password);
-    setSyncStatus("Signed in");
+    setSyncStatus("Signed in as " + res.user.email);
     return res;
   },
   async signUp(email, password) {
     setSyncStatus("Creating account...");
     const res = await createUserWithEmailAndPassword(auth, email, password);
-    setSyncStatus("Account created");
+    setSyncStatus("Account created for " + res.user.email);
     return res;
   },
   async signInGoogle() {
     setSyncStatus("Opening Google sign-in...");
     const res = await signInWithPopup(auth, googleProvider);
-    setSyncStatus("Signed in");
+    setSyncStatus("Signed in as " + res.user.email);
     return res;
   },
   async logout() {
     await signOut(auth);
-    setSyncStatus("Signed out (local storage only)");
+    setSyncStatus("Signed out (using local browser storage)");
   },
   async pullState() {
     const user = auth.currentUser;
@@ -95,7 +95,13 @@ window.RideLogCloud = {
     try {
       const snap = await getDoc(doc(firestore, "users", user.uid, "state", "main"));
       if (!snap.exists()) {
-        setSyncStatus("No cloud data yet — tap Sync Now to upload");
+        const current = window.db || getLocalDb();
+        if (!current) {
+          setSyncStatus("Connected — no local ride data yet. Log a ride or tap Sync Now.");
+          return null;
+        }
+        setSyncStatus("Connected — no cloud data yet, pushing local data...");
+        await this.pushState(current);
         return null;
       }
       const remotePayload = snap.data().payload;
@@ -104,7 +110,7 @@ window.RideLogCloud = {
         saveLocalDb(remotePayload);
         refreshAppUi();
       }
-      setSyncStatus("Synced with cloud");
+      setSyncStatus("Synced with cloud (" + user.email + ")");
       return remotePayload;
     } catch (err) {
       setSyncStatus("Pull failed — " + formatErr(err));
@@ -114,17 +120,17 @@ window.RideLogCloud = {
   async pushState(payload) {
     const data = payload || window.db || getLocalDb();
     if (!data) {
-      setSyncStatus("Nothing to sync yet");
+      setSyncStatus("Nothing to push yet — save a ride or profile change first.");
       return false;
     }
     window.db = data;
     saveLocalDb(data);
     const user = auth.currentUser;
     if (!user) {
-      setSyncStatus("Saved locally — tap Sync Now after signing in");
+      setSyncStatus("Saved locally (sign in to sync across devices)");
       return false;
     }
-    setSyncStatus("Syncing...");
+    setSyncStatus("Syncing to cloud...");
     try {
       await setDoc(
         doc(firestore, "users", user.uid, "state", "main"),
@@ -134,23 +140,44 @@ window.RideLogCloud = {
       setSyncStatus("Synced at " + new Date().toLocaleTimeString());
       return true;
     } catch (err) {
-      setSyncStatus("Sync failed — " + formatErr(err));
+      setSyncStatus("Push failed — " + formatErr(err));
       return false;
     }
+  }
+};
+
+const origSetItem = localStorage.setItem.bind(localStorage);
+let syncTimer = null;
+localStorage.setItem = function(key, value) {
+  origSetItem(key, value);
+  if ((key === DB_KEY || key === "ridelog_db") && auth.currentUser) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      try {
+        const parsed = JSON.parse(value);
+        window.db = parsed;
+        window.RideLogCloud.pushState(parsed);
+      } catch (err) {
+        setSyncStatus("Auto-sync error — " + formatErr(err));
+      }
+    }, 600);
   }
 };
 
 onAuthStateChanged(auth, async (user) => {
   const signedOutBox = document.getElementById("cloudSignedOutBox");
   const signedInBox = document.getElementById("cloudSignedInBox");
+  const emailLabel = document.getElementById("cloudUserEmail");
 
   if (user) {
     if (signedOutBox) signedOutBox.classList.add("hidden");
     if (signedInBox) signedInBox.classList.remove("hidden");
+    if (emailLabel) emailLabel.textContent = user.email || "Signed in";
     await window.RideLogCloud.pullState();
   } else {
     if (signedOutBox) signedOutBox.classList.remove("hidden");
     if (signedInBox) signedInBox.classList.add("hidden");
-    setSyncStatus("Sign in to sync across devices");
+    if (emailLabel) emailLabel.textContent = "";
+    setSyncStatus("Not signed in — entries stay on this device until you sign in");
   }
 });
