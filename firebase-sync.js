@@ -53,6 +53,11 @@ function setSyncStatus(msg) {
   if (el) el.textContent = msg;
 }
 
+function formatErr(err) {
+  if (!err) return "Unknown sync error";
+  return err.code ? `${err.code}: ${err.message}` : (err.message || String(err));
+}
+
 window.RideLogCloud = {
   getUser() {
     return auth.currentUser;
@@ -83,25 +88,37 @@ window.RideLogCloud = {
     const user = auth.currentUser;
     if (!user) return null;
     setSyncStatus("Pulling cloud data...");
-    const snap = await getDoc(doc(firestore, "users", user.uid, "state", "main"));
-    if (!snap.exists()) {
-      setSyncStatus("Connected — no cloud data yet, pushing local data");
-      const current = window.db || getLocalDb();
-      if (current) await this.pushState(current);
+    try {
+      const snap = await getDoc(doc(firestore, "users", user.uid, "state", "main"));
+      if (!snap.exists()) {
+        const current = window.db || getLocalDb();
+        if (!current) {
+          setSyncStatus("Connected — no local ride data yet. Log a ride or tap Sync Now.");
+          return null;
+        }
+        setSyncStatus("Connected — no cloud data yet, pushing local data...");
+        await this.pushState(current);
+        return null;
+      }
+      const remotePayload = snap.data().payload;
+      if (remotePayload) {
+        window.db = remotePayload;
+        saveLocalDb(remotePayload);
+        refreshAppUi();
+      }
+      setSyncStatus("Synced with cloud (" + user.email + ")");
+      return remotePayload;
+    } catch (err) {
+      setSyncStatus("Pull failed — " + formatErr(err));
       return null;
     }
-    const remotePayload = snap.data().payload;
-    if (remotePayload) {
-      window.db = remotePayload;
-      saveLocalDb(remotePayload);
-      refreshAppUi();
-    }
-    setSyncStatus("Synced with cloud (" + user.email + ")");
-    return remotePayload;
   },
   async pushState(payload) {
     const data = payload || window.db || getLocalDb();
-    if (!data) return false;
+    if (!data) {
+      setSyncStatus("Nothing to push yet — save a ride or profile change first.");
+      return false;
+    }
     saveLocalDb(data);
     const user = auth.currentUser;
     if (!user) {
@@ -109,17 +126,21 @@ window.RideLogCloud = {
       return false;
     }
     setSyncStatus("Syncing to cloud...");
-    await setDoc(
-      doc(firestore, "users", user.uid, "state", "main"),
-      { payload: data, updatedAt: new Date().toISOString() },
-      { merge: true }
-    );
-    setSyncStatus("Synced at " + new Date().toLocaleTimeString());
-    return true;
+    try {
+      await setDoc(
+        doc(firestore, "users", user.uid, "state", "main"),
+        { payload: data, updatedAt: new Date().toISOString() },
+        { merge: true }
+      );
+      setSyncStatus("Synced at " + new Date().toLocaleTimeString());
+      return true;
+    } catch (err) {
+      setSyncStatus("Push failed — " + formatErr(err));
+      return false;
+    }
   }
 };
 
-// Auto-wrap localStorage.setItem so any save in app.js automatically backs up & syncs
 const origSetItem = localStorage.setItem.bind(localStorage);
 let syncTimer = null;
 localStorage.setItem = function(key, value) {
@@ -130,7 +151,9 @@ localStorage.setItem = function(key, value) {
       try {
         const parsed = JSON.parse(value);
         window.RideLogCloud.pushState(parsed);
-      } catch {}
+      } catch (err) {
+        setSyncStatus("Auto-sync error — " + formatErr(err));
+      }
     }, 600);
   }
 };
