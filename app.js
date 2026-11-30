@@ -2,14 +2,15 @@ const $=id=>document.getElementById(id), KEY='ridelog_v2';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const blankVehicle=(name,reg='')=>({id:uid(),name,reg,petrolRate:105,electricRate:8.5,petrolMileage:40,batteryCapacity:/punch/i.test(name)?40:4,maxRange:/punch/i.test(name)?450:180,chargeEfficiency:90,rides:[],services:[]});
 let db=JSON.parse(localStorage.getItem(KEY)||'null');
-if(!db)db={vehicles:[blankVehicle('Ola S1 X')],selected:null,theme:'light'};
+if(!db)db={profileName:'Gowtham',vehicles:[blankVehicle('Ola S1 X')],selected:null,theme:'light'};
+if(!db.profileName)db.profileName='Gowtham';
 if(!db.vehicles?.length)db.vehicles=[blankVehicle('Ola S1 X')];
 db.vehicles.forEach(x=>{if(/punch/i.test(x.name)){if(!x.batteryCapacity||x.batteryCapacity===4)x.batteryCapacity=40;if(!x.maxRange||x.maxRange===180)x.maxRange=450}else{if(!x.maxRange)x.maxRange=180}});
 if(!db.selected||!db.vehicles.some(v=>v.id===db.selected))db.selected=db.vehicles[0].id;
 let v=()=>db.vehicles.find(x=>x.id===db.selected);
 window.db=db;
 const persist=()=>{window.db=db;localStorage.setItem(KEY,JSON.stringify(db))};
-window.applyCloudDb=nextDb=>{if(!nextDb||!Array.isArray(nextDb.vehicles))return;db=nextDb;window.db=db;if(!db.selected||!db.vehicles.some(x=>x.id===db.selected))db.selected=db.vehicles[0]?.id||null;initChargeDate();renderAll()};
+window.applyCloudDb=nextDb=>{if(!nextDb||!Array.isArray(nextDb.vehicles))return;db=nextDb;if(!db.profileName)db.profileName='Gowtham';window.db=db;if(!db.selected||!db.vehicles.some(x=>x.id===db.selected))db.selected=db.vehicles[0]?.id||null;initChargeDate();renderAll()};
 const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id).value||0);
 const estimatedEnergy=(from,to)=>{let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(v().batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(v().chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
 const currentOdo=()=>v().rides.length?Math.max(...v().rides.map(r=>Number(r.odo)||0)):0;
@@ -105,6 +106,7 @@ function formatReadableDate(iso){
 }
 
 function renderHome(){
+  if($('homeProfileName'))$('homeProfileName').textContent=(db.profileName||'Gowtham').trim()||'Gowtham';
   let rides=sorted(),last=latestRide(),odo=currentOdo(),dist=0,units=0,cost=0;
   rides.forEach((r,i)=>{
     let d=kmRide(r,i),energy=Number(r.energy)||0;
@@ -626,6 +628,19 @@ function renderStats(){
     return {key,...aggregateFor(vehicles,x=>x.month===key)};
   }),maxDist=Math.max(1,...monthAgg.map(x=>x.dist));
 
+
+  let circleHtml = monthAgg.map(x => {
+    let mLabel = new Date(x.key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'});
+    let distText = x.dist.toFixed(1) + ' km';
+    let rideText = x.rides + (x.rides === 1 ? ' ride' : ' rides') + (x.eff > 0 ? ' · ' + x.eff.toFixed(2) + ' km/kWh' : '');
+    return `<div class="month-circle-item">
+      <div class="month-badge-circle">${esc(mLabel)}</div>
+      <div class="month-circle-reading">${esc(distText)}</div>
+      <div class="month-circle-sub">${esc(rideText)}</div>
+    </div>`;
+  }).join('');
+  if($('monthCircleReadings')) $('monthCircleReadings').innerHTML = `<div class="month-circles-wrap">${circleHtml}</div>`;
+
   $('monthBars').innerHTML=monthAgg.some(x=>x.rides)?monthAgg.map(x=>`<div style="margin:10px 0">
     <div class="toolbar"><span class="muted">${new Date(x.key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'})}</span><b>${x.dist.toFixed(1)} km</b></div>
     <div class="bar"><i style="width:${Math.max(x.dist?3:0,x.dist/maxDist*100)}%"></i></div>
@@ -749,6 +764,7 @@ $('makePdf').onclick=()=>buildStatsPdf('month');
 $('makeYearPdf').onclick=()=>buildStatsPdf('year');
 
 function renderProfile(){
+  if($('profileUserName'))$('profileUserName').value=db.profileName||'Gowtham';
   $('vehicleList').innerHTML=db.vehicles.map(x=>`<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg||'No reg')} · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id===db.selected?'Selected':'Switch'}</button></div>`).join('');
   $('profileName').value=v().name;
   $('profileReg').value=v().reg;
@@ -772,6 +788,7 @@ $('vehicleForm').onsubmit=e=>{
 };
 
 $('saveProfile').onclick=()=>{
+  if($('profileUserName'))db.profileName=$('profileUserName').value.trim()||'Gowtham';
   v().name=$('profileName').value.trim()||v().name;
   v().reg=$('profileReg').value.trim().toUpperCase();
   v().petrolMileage=Number($('petrolMileage').value)||0;

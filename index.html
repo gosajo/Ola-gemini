@@ -385,6 +385,15 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   }
   header { padding: 22px 24px 8px; }
 }
+
+.month-circles-wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+@media (min-width: 640px) { .month-circles-wrap { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .month-circles-wrap { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.month-circle-item { background: var(--soft); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+.month-badge-circle { width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--accent); background: var(--panel); color: var(--accent); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.month-circle-reading { font-weight: 800; font-size: 14px; color: var(--ink); }
+.month-circle-sub { font-size: 11px; color: var(--muted); }
+
 </style>
 </head>
 <body>
@@ -401,6 +410,9 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 <main>
 
 <section id="home" class="tab">
+<div class="toolbar" style="margin:6px 0 4px">
+  <div class="muted">Rider: <b id="homeProfileName" style="color:var(--ink)">Gowtham</b></div>
+</div>
 <div class="card hero-card">
   <div class="battery-single">
     <div class="ring dual" id="batteryRing" style="--charged:0%;--total:0%">
