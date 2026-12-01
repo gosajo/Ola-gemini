@@ -74,7 +74,7 @@ window.selectVehicleModal = (id) => {
 $('vehicleSwitch').onclick = () => window.openVehiclePicker();
 
 
-function latestRide(){return [...v()?.$1].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0))[0]}
+function latestRide(){return [...(v()?.rides||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0))[0]}
 
 function getRideCost(r){
   let curV=v();
@@ -98,7 +98,7 @@ window.requestNotificationPermission = requestNotificationPermission;
 const sentAlertKeys = new Set();
 function triggerNotifications(){
   let odo=currentOdo(), now=new Date().toISOString().slice(0,10);
-  let dueServices=v()?.$1.filter(s=>(s.atOdo&&odo>=s.atOdo)||(s.dueDate&&s.dueDate<=now));
+  let dueServices=(v()?.services||[]).filter(s=>(s.atOdo&&odo>=s.atOdo)||(s.dueDate&&s.dueDate<=now));
   let last=latestRide();
   let lowBattery = last && Number(last.bTo) <= 20;
 
@@ -353,13 +353,13 @@ window.toggleRideSelect = (id, checked) => {
   if(checked) selectedRideIds.add(id);
   else selectedRideIds.delete(id);
   let q=$('rideSearch').value.toLowerCase();
-  let visible=[...v()?.$1].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  let visible=[...(v()?.rides||[])].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   updateBulkControls(visible);
 };
 
 $('selectAllRides').onchange = e => {
   let q=$('rideSearch').value.toLowerCase();
-  let visible=[...v()?.$1].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  let visible=[...(v()?.rides||[])].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   if(e.target.checked) visible.forEach(r => selectedRideIds.add(r.id));
   else visible.forEach(r => selectedRideIds.delete(r.id));
   renderRides();
@@ -526,7 +526,7 @@ function renderComponentWear() {
 function renderServices(){
   renderComponentWear();
   let odo=currentOdo(),now=new Date().toISOString().slice(0,10);
-  let totalMaintCost=v()?.$1.reduce((acc,s)=>acc+(Number(s.cost)||0),0);
+  let totalMaintCost=(v()?.services||[]).reduce((acc,s)=>acc+(Number(s.cost)||0),0);
   let rides=sorted(),dist=0,powerCost=0;
   rides.forEach((r,i)=>{dist+=Math.max(0,kmRide(r,i));powerCost+=getRideCost(r)});
   let tcoKm=dist? (powerCost+totalMaintCost)/dist : 0;
@@ -740,7 +740,7 @@ function renderStats(){
     let prevEff = Number(prev.energy) > 0 ? (prevDist / Number(prev.energy)) : 0;
     let diff = lastEff - prevEff;
     if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = prevEff > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} km/kWh` : '—';
-    if($('batteryPrevRange')) $('batteryPrevRange').textContent = `${(lastEff * (Number(v()?.$1) || 4)).toFixed(0)} km`;
+    if($('batteryPrevRange')) $('batteryPrevRange').textContent = `${(lastEff * (Number(v()?.batteryCapacity) || 4)).toFixed(0)} km`;
   } else {
     if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = '—';
     if($('batteryPrevRange')) $('batteryPrevRange').textContent = '—';
@@ -966,10 +966,10 @@ $('saveProfile').onclick=()=>{
   let curV=v();
   if(curV){
     curV.name=$('profileName').value.trim()||curV.name;
-  v()?.$1=$('profileReg').value.trim().toUpperCase();
-  v().petrolMileage=Number($('petrolMileage').value)||0;
-  v()?.$1=Number($('batteryCapacity').value)||4;
-  v()?.$1=Number($('maxRange').value)||(/punch/i.test(v()?.$1)?450:180);
+    curV.reg=$('profileReg').value.trim().toUpperCase();
+    curV.petrolMileage=Number($('petrolMileage').value)||0;
+    curV.batteryCapacity=Number($('batteryCapacity').value)||4;
+    curV.maxRange=Number($('maxRange').value)||(/punch/i.test(curV.name)?450:180);
     curV.chargeEfficiency=Math.min(100,Math.max(1,Number($('chargeEfficiency').value)||90));
   }
   persist();
