@@ -15,7 +15,7 @@ const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id).value||0);
 const estimatedEnergy=(from,to)=>{let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(v().batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(v().chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
 const currentOdo=()=>v().rides.length?Math.max(...v().rides.map(r=>Number(r.odo)||0)):0;
 const sorted=()=>[...v().rides].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.odo)-Number(b.odo));
-const kmRide=(r,i)=>{const s=sorted();return Math.max(0,(Number(r.odo)||0)-(i>0?(Number(s[i-1].odo)||0):0));};
+const kmRide=(r,i,list)=>{const s=Array.isArray(list)?list:sorted();return Math.max(0,(Number(r.odo)||0)-(i>0?(Number(s[i-1].odo)||0):0));};
 
 let selectedRideIds = new Set();
 
@@ -987,22 +987,28 @@ function parseRideRowsFromPdfText(rawText) {
   const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const full = lines.join(' | ');
   const headerMonthMatch = full.match(/RideLog\s+Report\s*·\s*([A-Za-z]+)\s+(\d{4})/i);
-  const defaultMonth = headerMonthMatch ? headerMonthMatch[1] : '';
-  const defaultYear = headerMonthMatch ? headerMonthMatch[2] : '';
+  let activeMonth = headerMonthMatch ? headerMonthMatch[1] : '';
+  let activeYear = headerMonthMatch ? headerMonthMatch[2] : '';
 
   const parsedRides = [];
   const vehicle = v();
   let runningOdo = currentOdo();
 
   lines.forEach(line => {
-    // Skip report headers/footers/summary lines
-    if (/^(RideLog Report|S\.No\.|Battery Used|Summary Statistics|Total Distance|Total Net Savings)/i.test(line)) return;
+    // Update active month/year if a section heading mentions a month & 4-digit year
+    const sectionMonthYear = line.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b[^\d\n]{0,12}(\d{4})/i);
+    if (sectionMonthYear && !/\d{1,2}[/-]\d{1,2}[/-]\d{4}/.test(line)) {
+      activeMonth = sectionMonthYear[1];
+      activeYear = sectionMonthYear[2];
+    }
+
+    // Skip headers, footers, page markers, and summary lines
+    if (/^(RideLog Report|S\.No\.|Battery Used|Summary Statistics|Total Distance|Total Net Savings|Page\s+\d+|Generated\s+on)/i.test(line)) return;
 
     const fullDateMatch = line.match(/\b(\d{4}-\d{2}-\d{2})\b/) || line.match(/\b(\d{2}[/-]\d{2}[/-]\d{4})\b/);
     const pctRangeMatch = line.match(/(\d{1,3})\s*%\s*-\s*(\d{1,3})\s*%/);
     const monthWordMatch = line.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b/i);
 
-    // Extract numbers from row if it looks like a ride entry (has battery % range or distance/odo)
     const nums = (line.match(/\d+(?:\.\d+)?/g) || []).map(Number);
     if (!pctRangeMatch && nums.length < 2) return;
 
@@ -1013,28 +1019,37 @@ function parseRideRowsFromPdfText(rawText) {
         dateVal = rawD;
       } else {
         const parts = rawD.split(/[/-]/);
-        dateVal = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        const p0 = Number(parts[0]), p1 = Number(parts[1]), yr = parts[2];
+        // Support DD/MM/YYYY and fallback if first part > 12 vs second > 12
+        const day = p0 > 12 ? p0 : (p1 > 12 ? p1 : p0);
+        const month = p0 > 12 ? p1 : (p1 > 12 ? p0 : p1);
+        const clampedMonth = Math.min(12, Math.max(1, month || 1));
+        const maxDay = new Date(Number(yr) || 2026, clampedMonth, 0).getDate();
+        const clampedDay = Math.min(maxDay, Math.max(1, day || 1));
+        dateVal = `${yr}-${String(clampedMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
       }
     } else {
-      dateVal = fallbackDateForMonth(monthWordMatch ? monthWordMatch[1] : defaultMonth, defaultYear);
+      dateVal = fallbackDateForMonth(monthWordMatch ? monthWordMatch[1] : activeMonth, activeYear);
     }
 
     let bFrom = pctRangeMatch ? Math.min(100, Math.max(0, Number(pctRangeMatch[1]))) : 80;
     let bTo = pctRangeMatch ? Math.min(100, Math.max(0, Number(pctRangeMatch[2]))) : 20;
+    const expectedUsed = Math.max(0, bFrom - bTo);
 
-    // Try to locate distance and odometer from numbers in the line
     let dist = 0;
     let odo = 0;
     if (pctRangeMatch) {
-      // Often format in RideLog PDF: idx, bFrom, bTo, usedPct, dist, odo, avgKmPct, units, petrolSaved, elecCost, netSav
       const afterRange = line.slice(line.indexOf(pctRangeMatch[0]) + pctRangeMatch[0].length);
       const afterNums = (afterRange.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-      if (afterNums.length >= 3) {
+      if (afterNums.length >= 3 && Math.abs(afterNums[0] - expectedUsed) <= 1) {
+        // RideLog PDF layout: [usedPct, dist, odo, ...]
         dist = Number(afterNums[1]) || 0;
         odo = Math.round(Number(afterNums[2]) || 0);
       } else if (afterNums.length >= 2) {
         dist = Number(afterNums[0]) || 0;
         odo = Math.round(Number(afterNums[1]) || 0);
+      } else if (afterNums.length === 1) {
+        dist = Number(afterNums[0]) || 0;
       }
     } else if (nums.length >= 2) {
       dist = Number(nums[0]) || 0;
