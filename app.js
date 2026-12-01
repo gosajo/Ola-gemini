@@ -616,6 +616,25 @@ function renderStats(){
 
   renderLongTermSavings();
 
+  let sortedRides = sorted();
+  if (sortedRides.length >= 2) {
+    let last = sortedRides[sortedRides.length - 1];
+    let prev = sortedRides[sortedRides.length - 2];
+    let lastIndex = sortedRides.length - 1;
+    let prevIndex = sortedRides.length - 2;
+    let lastDist = Math.max(0, kmRide(last, lastIndex));
+    let prevDist = Math.max(0, kmRide(prev, prevIndex));
+    let lastEff = Number(last.energy) > 0 ? (lastDist / Number(last.energy)) : 0;
+    let prevEff = Number(prev.energy) > 0 ? (prevDist / Number(prev.energy)) : 0;
+    let diff = lastEff - prevEff;
+    if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = prevEff > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} km/kWh` : '—';
+    if($('batteryPrevRange')) $('batteryPrevRange').textContent = `${(lastEff * (Number(v().batteryCapacity) || 4)).toFixed(0)} km`;
+  } else {
+    if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = '—';
+    if($('batteryPrevRange')) $('batteryPrevRange').textContent = '—';
+  }
+
+
   let tags=['City','Highway','Mixed','Eco'];
   let tagHtml=tags.map(t=>{
     let tagRows=aggregateFor(vehicles,x=>x.year===year && x.tag===t);
@@ -785,6 +804,28 @@ $('vehicleForm').onsubmit=e=>{
   $('vehicleForm').reset();
   renderAll();
   showTab('home');
+};
+
+
+// Profile edit & export toggle handlers
+if($('editProfileBtn')) $('editProfileBtn').onclick = () => {
+  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => {
+    if ($(id)) $(id).disabled = false;
+  });
+  $('editProfileBtn').classList.add('hidden');
+  $('cancelProfileBtn').classList.remove('hidden');
+  $('saveProfile').classList.remove('hidden');
+};
+
+if($('cancelProfileBtn')) $('cancelProfileBtn').onclick = () => {
+  renderProfile();
+  $('editProfileBtn').classList.remove('hidden');
+  $('cancelProfileBtn').classList.add('hidden');
+  $('saveProfile').classList.add('hidden');
+};
+
+if($('exportToggleBtn')) $('exportToggleBtn').onclick = () => {
+  if($('exportOptionsBox')) $('exportOptionsBox').classList.toggle('hidden');
 };
 
 $('saveProfile').onclick=()=>{

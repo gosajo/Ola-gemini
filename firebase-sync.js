@@ -181,3 +181,23 @@ onAuthStateChanged(auth, async (user) => {
     setSyncStatus("Not signed in — entries stay on this device until you sign in");
   }
 });
+
+
+document.addEventListener('DOMContentLoaded', () => {
+  const getVal = id => document.getElementById(id)?.value?.trim() || '';
+  document.getElementById('cloudLoginBtn')?.addEventListener('click', () => {
+    window.RideLogCloud.signIn(getVal('cloudEmail'), getVal('cloudPassword'));
+  });
+  document.getElementById('cloudSignUpBtn')?.addEventListener('click', () => {
+    window.RideLogCloud.signUp(getVal('cloudEmail'), getVal('cloudPassword'));
+  });
+  document.getElementById('cloudGoogleBtn')?.addEventListener('click', () => {
+    window.RideLogCloud.signInGoogle();
+  });
+  document.getElementById('cloudSyncNowBtn')?.addEventListener('click', () => {
+    window.RideLogCloud.pushState();
+  });
+  document.getElementById('cloudLogoutBtn')?.addEventListener('click', () => {
+    window.RideLogCloud.logout();
+  });
+});
