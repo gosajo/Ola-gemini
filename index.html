@@ -524,14 +524,13 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 
       <label>Current Odo (km)</label>
       <div class="slider-block">
-        <input id="currentOdoInput" type="number" min="0" step="1" value="0" placeholder="Enter exact odometer (km)" style="margin-bottom:8px">
         <div class="stepper-row">
           <button type="button" class="step-btn" aria-label="Decrease odometer" onclick="stepOdo(-1)">−</button>
           <div class="slider-value" id="currentOdoValue">0</div>
           <button type="button" class="step-btn" aria-label="Increase odometer" onclick="stepOdo(1)">+</button>
         </div>
         <input id="currentOdo" type="range" min="0" max="180" step="1" value="0" required>
-        <small class="muted" id="odoRangeHint">Type any odometer reading (for missed entries or jumps like 5,000 km) or slide/step</small>
+        <small class="muted" id="odoRangeHint">Slide up to 180 from the previous reading</small>
       </div>
 
       <label>Estimated electricity used (kWh)</label>
@@ -709,7 +708,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 
   <h3 style="margin-top:22px">Monthly Distance Comparison</h3>
   <div id="monthCircleReadings"></div>
-  <div id="monthBars" style="margin-top:14px"></div>
 
   <h3 style="margin-top:22px">Efficiency Highlights</h3>
   <div id="efficiencyHighlights" class="muted">No efficiency data.</div>

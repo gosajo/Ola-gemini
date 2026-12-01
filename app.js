@@ -4,18 +4,18 @@ const blankVehicle=(name,reg='')=>({id:uid(),name,reg,petrolRate:105,electricRat
 let db=JSON.parse(localStorage.getItem(KEY)||'null');
 if(!db)db={profileName:'Gowtham',vehicles:[blankVehicle('Ola S1 X')],selected:null,theme:'light'};
 if(!db.profileName)db.profileName='Gowtham';
-if(!Array.isArray(db.vehicles))db.vehicles=[];
+if(!db.vehicles?.length)db.vehicles=[blankVehicle('Ola S1 X')];
 db.vehicles.forEach(x=>{if(/punch/i.test(x.name)){if(!x.batteryCapacity||x.batteryCapacity===4)x.batteryCapacity=40;if(!x.maxRange||x.maxRange===180)x.maxRange=450}else{if(!x.maxRange)x.maxRange=180}});
-if(!db.selected||!db.vehicles.some(x=>x.id===db.selected))db.selected=db.vehicles[0]?.id||null;
-let v=()=>db.vehicles.find(x=>x.id===db.selected)||null;
+if(!db.selected||!db.vehicles.some(v=>v.id===db.selected))db.selected=db.vehicles[0].id;
+let v=()=>db.vehicles.find(x=>x.id===db.selected);
 window.db=db;
 const persist=()=>{window.db=db;localStorage.setItem(KEY,JSON.stringify(db))};
 window.applyCloudDb=nextDb=>{if(!nextDb||!Array.isArray(nextDb.vehicles))return;db=nextDb;if(!db.profileName)db.profileName='Gowtham';window.db=db;if(!db.selected||!db.vehicles.some(x=>x.id===db.selected))db.selected=db.vehicles[0]?.id||null;initChargeDate();renderAll()};
 const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id).value||0);
-const estimatedEnergy=(from,to)=>{let curV=v();if(!curV)return 0;let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(curV.batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(curV.chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
-const currentOdo=()=>{let curV=v();return curV&&curV.rides?.length?Math.max(...curV.rides.map(r=>Number(r.odo)||0)):0;};
-const sorted=()=>{let curV=v();return curV?[...(curV.rides||[])].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.odo)-Number(b.odo)):[];};
-const kmRide=(r,i,list)=>{const s=Array.isArray(list)?list:sorted();const cur=Number(r.odo)||0;const prev=i>0?(Number(s[i-1].odo)||0):0;return cur>=prev?(cur-prev):cur;};
+const estimatedEnergy=(from,to)=>{let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(v().batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(v().chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
+const currentOdo=()=>v().rides.length?Math.max(...v().rides.map(r=>Number(r.odo)||0)):0;
+const sorted=()=>[...v().rides].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.odo)-Number(b.odo));
+const kmRide=(r,i)=>{const s=sorted();return Math.max(0,(Number(r.odo)||0)-(i>0?(Number(s[i-1].odo)||0):0));};
 
 let selectedRideIds = new Set();
 
@@ -41,11 +41,6 @@ function applyTheme(){
 window.openVehiclePicker = () => {
   let list = $('vehiclePickerList');
   if(!list) return;
-  if(!db.vehicles.length){
-    list.innerHTML = `<div class="muted" style="padding:8px 0">No vehicle profiles added yet.</div><button type="button" class="primary" style="width:100%" onclick="closeVehiclePicker();showTab('profile');">Add Vehicle Profile</button>`;
-    $('vehiclePickerModal').classList.remove('hidden');
-    return;
-  }
   list.innerHTML = db.vehicles.map(vItem => {
     let active = vItem.id === db.selected;
     return `<button type="button" class="btn" style="width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;${active?'background:var(--accent2);border-color:var(--accent);font-weight:800;':''}" onclick="selectVehicleModal('${vItem.id}')">
@@ -74,13 +69,12 @@ window.selectVehicleModal = (id) => {
 $('vehicleSwitch').onclick = () => window.openVehiclePicker();
 
 
-function latestRide(){return [...(v()?.rides||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0))[0]}
+function latestRide(){return [...v().rides].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0))[0]}
 
 function getRideCost(r){
-  let curV=v();
   let energy=Number(r.energy)||0;
   if(r.chargeSource==='Home Solar'||r.chargeSource==='Office / Free') return 0;
-  let rate=Number(r.electricRate)||(curV?Number(curV.electricRate):0)||0;
+  let rate=Number(r.electricRate)||Number(v().electricRate)||0;
   return energy*rate;
 }
 
@@ -98,7 +92,7 @@ window.requestNotificationPermission = requestNotificationPermission;
 const sentAlertKeys = new Set();
 function triggerNotifications(){
   let odo=currentOdo(), now=new Date().toISOString().slice(0,10);
-  let dueServices=(v()?.services||[]).filter(s=>(s.atOdo&&odo>=s.atOdo)||(s.dueDate&&s.dueDate<=now));
+  let dueServices=v().services.filter(s=>(s.atOdo&&odo>=s.atOdo)||(s.dueDate&&s.dueDate<=now));
   let last=latestRide();
   let lowBattery = last && Number(last.bTo) <= 20;
 
@@ -161,25 +155,10 @@ function renderHome(){
   $('homeCost').textContent=last?fmt(getRideCost(last)):'—';
   $('rideCount').textContent=rides.length+' entries';
 
-  let curV=v();
-  let due=curV?(curV.services||[]).filter(s=>s.atOdo&&odo>=s.atOdo||s.dueDate&&s.dueDate<=new Date().toISOString().slice(0,10)):[];
-  $('nextService').textContent=!curV?'No vehicle profile selected. Add one in Profile.':(due.length?due.map(s=>s.name+' · due').join(' | '):((curV.services||[])[0]?.name+' · '+((curV.services||[])[0]?.atOdo?Math.max(0,Math.round((curV.services||[])[0].atOdo-odo))+' km left':'date reminder'))||'No reminders set.');
+  let due=v().services.filter(s=>s.atOdo&&odo>=s.atOdo||s.dueDate&&s.dueDate<=new Date().toISOString().slice(0,10));
+  $('nextService').textContent=due.length?due.map(s=>s.name+' · due').join(' | '):(v().services[0]?.name+' · '+(v().services[0]?.atOdo?Math.max(0,Math.round(v().services[0].atOdo-odo))+' km left':'date reminder'))||'No reminders set.';
 
   triggerNotifications();
-}
-
-function syncOdoFromNumberInput(){
-  const numEl = $('currentOdoInput');
-  const slider = $('currentOdo');
-  if(!numEl || !slider) return;
-  const raw = numEl.value;
-  if(raw === '') return;
-  const nextVal = Math.max(0, Math.round(Number(raw) || 0));
-  if(Number(slider.max) < nextVal) slider.max = String(nextVal);
-  if(Number(slider.min) > nextVal) slider.min = String(nextVal);
-  slider.value = String(nextVal);
-  $('odoRangeHint').textContent=`Range: ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()} km`;
-  previewCalc();
 }
 
 function previewCalc(){
@@ -187,9 +166,6 @@ function previewCalc(){
   let src=$('chargeSource').value;
   let cRate=(src==='Home Solar'||src==='Office / Free')?0:rate;
   let bFrom=Math.round(val('batteryFrom')),bTo=Math.round(val('batteryTo'));
-  if($('currentOdoInput') && document.activeElement !== $('currentOdoInput')) {
-    $('currentOdoInput').value = String(now);
-  }
   $('energy').value=energy.toFixed(2);
   $('batteryFromValue').textContent=String(bFrom);
   $('batteryToValue').textContent=String(bTo);
@@ -200,7 +176,6 @@ function previewCalc(){
   $('calcCostKm').textContent=distance>0?fmt(energy*cRate/distance):'—';
 }
 ['currentOdo','batteryFrom','batteryTo','electricRate','chargeSource'].forEach(id=>$(id).addEventListener('input',previewCalc));
-if($('currentOdoInput')) $('currentOdoInput').addEventListener('input',syncOdoFromNumberInput);
 
 window.stepVal=(id,delta,min,max)=>{
   let el=$(id);
@@ -219,14 +194,13 @@ window.stepOdo=delta=>{
 };
 
 function configureOdoSlider(value=currentOdo(),editing=false){
-  let curV=v();let slider=$('currentOdo'),base=Math.round(currentOdo()),range=Math.round(Number(curV?.maxRange)||(/punch/i.test(curV?.name||'')?450:180));
+  let slider=$('currentOdo'),base=Math.round(currentOdo()),range=Math.round(Number(v().maxRange)||(/punch/i.test(v().name)?450:180));
   let valNum=Math.round(Number(value)||0);
   slider.min=editing?Math.max(0,valNum-range):base;
   slider.max=Math.max(valNum+range,base+range,range);
   slider.step='1';
   slider.value=valNum;
-  if($('currentOdoInput')) $('currentOdoInput').value=String(valNum);
-  $('odoRangeHint').textContent=`Range: ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()} km`;
+  $('odoRangeHint').textContent=`Slide from ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()}`;
   previewCalc();
 }
 
@@ -267,9 +241,8 @@ function initChargeDate(){
 
 $('rideForm').onsubmit=e=>{
   e.preventDefault();
-  if(!v()){alert('Add a vehicle profile first in Profile.');return;}
   let oldId=$('rideId').value,odo=Math.round(val('currentOdo')),previous=Math.round(currentOdo());
-  if(odo<0){alert('Enter a valid odometer reading.');return}
+  if(odo<previous&&!oldId){alert('Current odometer cannot be lower than the last saved odometer.');return}
   let bFrom=Math.round(val('batteryFrom')),bTo=Math.round(val('batteryTo'));
   let r={
     id:oldId||uid(),
@@ -287,11 +260,10 @@ $('rideForm').onsubmit=e=>{
     notes:$('rideNotes').value
   };
   if(r.bFrom>100||r.bTo>100||r.bFrom<0||r.bTo<0||r.energy<0){alert('Check battery percentage and energy values.');return}
-  let curV=v();if(!curV){alert('Add a vehicle profile first in Profile.');return;}
-  let ix=curV.rides.findIndex(x=>x.id===r.id);
-  if(ix>=0)curV.rides[ix]=r;else curV.rides.push(r);
-  curV.petrolRate=r.petrolRate;
-  curV.electricRate=r.electricRate;
+  let ix=v().rides.findIndex(x=>x.id===r.id);
+  if(ix>=0)v().rides[ix]=r;else v().rides.push(r);
+  v().petrolRate=r.petrolRate;
+  v().electricRate=r.electricRate;
   persist();
   resetRide();
   renderAll();
@@ -305,9 +277,8 @@ function resetRide(){
   $('rideSave').textContent='Save Ride';
   $('rideCancel').classList.add('hidden');
   setChargeDate(new Date().toISOString().slice(0,10));
-  let curV=v();
-  $('petrolRate').value=curV?curV.petrolRate:105;
-  $('electricRate').value=curV?curV.electricRate:8.5;
+  $('petrolRate').value=v().petrolRate;
+  $('electricRate').value=v().electricRate;
   $('rideTag').value='City';
   $('chargeSource').value='Home Grid';
   $('rideStartLoc').value='';
@@ -318,12 +289,11 @@ function resetRide(){
 $('rideCancel').onclick=resetRide;
 
 function editRates(){
-  let curV=v();if(!curV){alert('Add a vehicle profile first in Profile.');return;}
-  let p=prompt('Petrol rate (₹/L)',curV.petrolRate);if(p===null)return;
-  let e=prompt('Electricity rate (₹/kWh)',curV.electricRate);if(e===null)return;
+  let p=prompt('Petrol rate (₹/L)',v().petrolRate);if(p===null)return;
+  let e=prompt('Electricity rate (₹/kWh)',v().electricRate);if(e===null)return;
   if(Number(p)<0||Number(e)<0||p===''||e===''){alert('Enter valid non-negative rates.');return}
-  curV.petrolRate=Number(p);
-  curV.electricRate=Number(e);
+  v().petrolRate=Number(p);
+  v().electricRate=Number(e);
   $('petrolRate').value=p;
   $('electricRate').value=e;
   persist();
@@ -332,11 +302,10 @@ function editRates(){
 window.editRates=editRates;
 
 function updateBulkControls(visibleRides){
-  let curV=v();if(!curV){if($('rideBulkBar'))$('rideBulkBar').classList.add('hidden');return;}
-  let validIds = new Set((curV.rides||[]).map(r=>r.id));
+  let validIds = new Set(v().rides.map(r=>r.id));
   selectedRideIds.forEach(id=>{if(!validIds.has(id))selectedRideIds.delete(id)});
   let bar = $('rideBulkBar');
-  let curV=v();if(!curV||!curV.rides?.length){
+  if(!v().rides.length){
     bar.classList.add('hidden');
     return;
   }
@@ -353,13 +322,13 @@ window.toggleRideSelect = (id, checked) => {
   if(checked) selectedRideIds.add(id);
   else selectedRideIds.delete(id);
   let q=$('rideSearch').value.toLowerCase();
-  let visible=[...(v()?.rides||[])].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   updateBulkControls(visible);
 };
 
 $('selectAllRides').onchange = e => {
   let q=$('rideSearch').value.toLowerCase();
-  let visible=[...(v()?.rides||[])].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   if(e.target.checked) visible.forEach(r => selectedRideIds.add(r.id));
   else visible.forEach(r => selectedRideIds.delete(r.id));
   renderRides();
@@ -368,7 +337,7 @@ $('selectAllRides').onchange = e => {
 window.deleteSelectedRides = () => {
   if(!selectedRideIds.size) return;
   if(confirm(`Delete ${selectedRideIds.size} selected ride record(s)?`)){
-    curV.rides = (curV.rides||[]).filter(r => !selectedRideIds.has(r.id));
+    v().rides = v().rides.filter(r => !selectedRideIds.has(r.id));
     selectedRideIds.clear();
     persist();
     renderAll();
@@ -376,9 +345,9 @@ window.deleteSelectedRides = () => {
 };
 
 window.deleteAllRides = () => {
-  if(!curV||!curV.rides?.length) return;
-  if(confirm(`Delete ALL ${curV.rides.length} ride records for ${curV.name}?`)){
-    curV.rides = [];
+  if(!v().rides.length) return;
+  if(confirm(`Delete ALL ${v().rides.length} ride records for ${v().name}?`)){
+    v().rides = [];
     selectedRideIds.clear();
     persist();
     renderAll();
@@ -386,8 +355,7 @@ window.deleteAllRides = () => {
 };
 
 function renderRides(){
-  let curV=v();if(!curV){updateBulkControls([]);$('rideHistory').innerHTML='No vehicle profile selected. Add one in Profile.';return;}
-  let q=$('rideSearch').value.toLowerCase(),chron=sorted(),rs=[...(curV.rides||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0)).filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  let q=$('rideSearch').value.toLowerCase(),chron=sorted(),rs=[...v().rides].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0)).filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
   updateBulkControls(rs);
   $('rideHistory').innerHTML=rs.length?rs.map(r=>{
     let ix=chron.findIndex(x=>x.id===r.id),d=ix>=0?Math.max(0,kmRide(r,ix)):0;
@@ -423,7 +391,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function csvCell(v){return `"${String(v??'').replace(/"/g,'""')}"`}
 
 window.editRide=id=>{
-  let curV=v();let r=curV?.rides?.find(x=>x.id===id);if(!r)return;
+  let r=v().rides.find(x=>x.id===id);if(!r)return;
   $('rideId').value=r.id;
   setChargeDate(r.date);
   $('batteryFrom').value=Math.round(Number(r.bFrom)||0);
@@ -446,7 +414,7 @@ window.editRide=id=>{
 
 window.deleteRide=id=>{
   if(confirm('Delete this ride record?')){
-    let curV=v();if(curV)curV.rides=(curV.rides||[]).filter(x=>x.id!==id);
+    v().rides=v().rides.filter(x=>x.id!==id);
     selectedRideIds.delete(id);
     persist();
     renderAll();
@@ -456,10 +424,9 @@ $('rideSearch').oninput=renderRides;
 
 $('serviceForm').onsubmit=e=>{
   e.preventDefault();
-  if(!v()){alert('Add a vehicle profile first in Profile.');return;}
   let s={id:uid(),type:$('serviceType').value,name:$('serviceName').value,atOdo:val('serviceAtOdo'),everyKm:val('serviceEveryKm'),dueDate:$('serviceDueDate').value,everyDays:val('serviceEveryDays'),cost:val('serviceCost')};
   if(!s.atOdo&&!s.dueDate&&!s.everyKm&&!s.everyDays&&!s.cost){alert('Set at least an odometer, date, or cost.');return}
-  let curV=v();if(curV)curV.services.push(s);
+  v().services.push(s);
   persist();
   $('serviceForm').reset();
   renderServices();
@@ -470,10 +437,6 @@ $('serviceForm').onsubmit=e=>{
 function renderComponentWear() {
   let odo = currentOdo();
   let vItem = v();
-  if(!vItem){
-    ['wearBrakePads','wearTyres','wearGearOil','wearBrakeFluid'].forEach(id=>{if($(id))$(id).textContent='—';});
-    return;
-  }
   let services = vItem.services || [];
 
   // Helper to find latest service odo for keyword
@@ -526,7 +489,7 @@ function renderComponentWear() {
 function renderServices(){
   renderComponentWear();
   let odo=currentOdo(),now=new Date().toISOString().slice(0,10);
-  let totalMaintCost=(v()?.services||[]).reduce((acc,s)=>acc+(Number(s.cost)||0),0);
+  let totalMaintCost=v().services.reduce((acc,s)=>acc+(Number(s.cost)||0),0);
   let rides=sorted(),dist=0,powerCost=0;
   rides.forEach((r,i)=>{dist+=Math.max(0,kmRide(r,i));powerCost+=getRideCost(r)});
   let tcoKm=dist? (powerCost+totalMaintCost)/dist : 0;
@@ -535,14 +498,14 @@ function renderServices(){
   $('totalTcoKm').textContent=dist?fmt(tcoKm):'—';
 
   let catTotals={};
-  svcList.forEach(s=>{
+  v().services.forEach(s=>{
     let t=s.type||'Servicing';
     catTotals[t]=(catTotals[t]||0)+(Number(s.cost)||0);
   });
   let catHtml=Object.keys(catTotals).map(k=>`<b>${esc(k)}:</b> ${fmt(catTotals[k])}`).join(' · ');
   $('expenseCategoryBreakdown').innerHTML=catHtml? `Category breakdown: ${catHtml}` : 'No categorized expenses yet.';
 
-  $('serviceHistory').innerHTML=svcList.length?svcList.map(s=>{
+  $('serviceHistory').innerHTML=v().services.length?v().services.map(s=>{
     let dueKm=s.atOdo&&odo>=s.atOdo,dueDate=s.dueDate&&s.dueDate<=now;
     let isDue=dueKm||dueDate;
     return `<div class="entry">
@@ -569,7 +532,7 @@ function renderServices(){
 }
 
 window.editService=id=>{
-  let curV=v();let s=curV?.services?.find(x=>x.id===id);if(!s)return;
+  let s=v().services.find(x=>x.id===id);if(!s)return;
   let name=prompt('Expense / Component name',s.name);if(name===null)return;
   let at=prompt('Remind at odometer (km)',s.atOdo||'');if(at===null)return;
   let interval=prompt('Repeat interval (km)',s.everyKm||'');if(interval===null)return;
@@ -580,7 +543,7 @@ window.editService=id=>{
 };
 
 window.markService=id=>{
-  let curV=v();let s=curV?.services?.find(x=>x.id===id);if(!s)return;
+  let s=v().services.find(x=>x.id===id);if(!s)return;
   if(s.everyKm)s.atOdo=currentOdo()+s.everyKm;
   else if(s.atOdo)s.atOdo=currentOdo();
   if(s.dueDate&&s.everyDays){
@@ -592,7 +555,7 @@ window.markService=id=>{
 
 window.deleteService=id=>{
   if(confirm('Delete expense entry?')){
-    let curV=v();if(curV)curV.services=(curV.services||[]).filter(s=>s.id!==id);
+    v().services=v().services.filter(s=>s.id!==id);
     persist();renderAll();
   }
 };
@@ -610,8 +573,7 @@ function vehicleRideRows(vehicle){
   let rows=[...(vehicle.rides||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date))||Number(a.odo)-Number(b.odo));
   let previous=0;
   return rows.map(r=>{
-    let odo=Number(r.odo)||0;
-    let dist=odo>=previous?(odo-previous):odo;
+    let odo=Number(r.odo)||0,dist=Math.max(0,odo-previous);
     previous=Math.max(previous,odo);
     let energy=Math.max(0,Number(r.energy)||0),electricRate=Math.max(0,Number(r.electricRate??vehicle.electricRate)||0),petrolMileage=Number(vehicle.petrolMileage)||0,petrolRate=Math.max(0,Number(r.petrolRate??vehicle.petrolRate)||0);
     let cost= (r.chargeSource==='Home Solar'||r.chargeSource==='Office / Free') ? 0 : energy*electricRate;
@@ -715,15 +677,15 @@ function renderStats(){
   let validRides=rides.filter(r=>(Number(r.bFrom)-Number(r.bTo))>=30 && Number(r.odo)>0);
   if(validRides.length>=2){
     let avgEff = yr.eff > 0 ? yr.eff : (month.eff > 0 ? month.eff : 35);
-    let packCap = Number(v()?.batteryCapacity) || 4;
+    let packCap = Number(v().batteryCapacity) || 4;
     let estimatedRealRange = avgEff * packCap;
-    let expectedMax = Number(v()?.maxRange) || 180;
+    let expectedMax = Number(v().maxRange) || 180;
     let healthPct = Math.min(100, Math.round((estimatedRealRange / expectedMax) * 100));
     $('batteryHealthStatus').textContent = `${healthPct}% Nominal Health`;
     $('batteryRealizedRange').textContent = `${Math.round(estimatedRealRange)} km / charge`;
   } else {
     $('batteryHealthStatus').textContent = 'Healthy (Log more rides)';
-    $('batteryRealizedRange').textContent = `${v()?.maxRange||180} km (theoretical)`;
+    $('batteryRealizedRange').textContent = `${v().maxRange||180} km (theoretical)`;
   }
 
   renderLongTermSavings();
@@ -740,7 +702,7 @@ function renderStats(){
     let prevEff = Number(prev.energy) > 0 ? (prevDist / Number(prev.energy)) : 0;
     let diff = lastEff - prevEff;
     if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = prevEff > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} km/kWh` : '—';
-    if($('batteryPrevRange')) $('batteryPrevRange').textContent = `${(lastEff * (Number(v()?.batteryCapacity) || 4)).toFixed(0)} km`;
+    if($('batteryPrevRange')) $('batteryPrevRange').textContent = `${(lastEff * (Number(v().batteryCapacity) || 4)).toFixed(0)} km`;
   } else {
     if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = '—';
     if($('batteryPrevRange')) $('batteryPrevRange').textContent = '—';
@@ -772,7 +734,7 @@ function renderStats(){
   }).join('');
   if($('monthCircleReadings')) $('monthCircleReadings').innerHTML = `<div class="month-circles-wrap">${circleHtml}</div>`;
 
-  if($('monthBars'))$('monthBars').innerHTML=monthAgg.some(x=>x.rides)?monthAgg.map(x=>`<div style="margin:10px 0">
+  $('monthBars').innerHTML=monthAgg.some(x=>x.rides)?monthAgg.map(x=>`<div style="margin:10px 0">
     <div class="toolbar"><span class="muted">${new Date(x.key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'})}</span><b>${x.dist.toFixed(1)} km</b></div>
     <div class="bar"><i style="width:${Math.max(x.dist?3:0,x.dist/maxDist*100)}%"></i></div>
   </div>`).join(''):'<p class="muted">No data for selected year.</p>';
@@ -896,35 +858,14 @@ $('makeYearPdf').onclick=()=>buildStatsPdf('year');
 
 function renderProfile(){
   if($('profileUserName'))$('profileUserName').value=db.profileName||'Gowtham';
-  let curV=v();
-  if(!db.vehicles.length){
-    $('vehicleList').innerHTML='<div class="muted" style="padding:8px 0">No vehicle profiles yet. Add one below to log rides.</div>';
-  } else {
-    $('vehicleList').innerHTML=db.vehicles.map(x=>`<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg||'No reg')} · ${(x.rides||[]).length} rides</div></div><div class="actions" style="margin-top:0"><button class="btn" onclick="selectVehicle('${x.id}')">${x.id===db.selected?'Selected':'Switch'}</button><button type="button" class="btn-danger" onclick="deleteVehicle('${x.id}')">Delete</button></div></div>`).join('');
-  }
-  $('profileName').value=curV?curV.name:'';
-  $('profileReg').value=curV?curV.reg:'';
-  $('petrolMileage').value=curV?curV.petrolMileage:40;
-  $('batteryCapacity').value=curV?(curV.batteryCapacity||4):4;
-  $('maxRange').value=curV?(curV.maxRange||(/punch/i.test(curV.name)?450:180)):180;
-  $('chargeEfficiency').value=curV?(curV.chargeEfficiency||90):90;
+  $('vehicleList').innerHTML=db.vehicles.map(x=>`<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg||'No reg')} · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id===db.selected?'Selected':'Switch'}</button></div>`).join('');
+  $('profileName').value=v().name;
+  $('profileReg').value=v().reg;
+  $('petrolMileage').value=v().petrolMileage;
+  $('batteryCapacity').value=v().batteryCapacity||4;
+  $('maxRange').value=v().maxRange||(/punch/i.test(v().name)?450:180);
+  $('chargeEfficiency').value=v().chargeEfficiency||90;
 }
-
-window.deleteVehicle = id => {
-  let target = db.vehicles.find(x => x.id === id);
-  if(!target) return;
-  let msg = db.vehicles.length === 1
-    ? `Delete "${target.name}"? You will have 0 vehicle profiles left.`
-    : `Delete vehicle profile "${target.name}" and its logs?`;
-  if(!confirm(msg)) return;
-  db.vehicles = db.vehicles.filter(x => x.id !== id);
-  selectedRideIds.clear();
-  if(db.selected === id) {
-    db.selected = db.vehicles[0]?.id || null;
-  }
-  persist();
-  renderAll();
-};
 
 window.selectVehicle=id=>{db.selected=id;selectedRideIds.clear();persist();renderAll();showTab('home')};
 $('vehicleForm').onsubmit=e=>{
@@ -963,15 +904,12 @@ if($('exportToggleBtn')) $('exportToggleBtn').onclick = () => {
 
 $('saveProfile').onclick=()=>{
   if($('profileUserName'))db.profileName=$('profileUserName').value.trim()||'Gowtham';
-  let curV=v();
-  if(curV){
-    curV.name=$('profileName').value.trim()||curV.name;
-    curV.reg=$('profileReg').value.trim().toUpperCase();
-    curV.petrolMileage=Number($('petrolMileage').value)||0;
-    curV.batteryCapacity=Number($('batteryCapacity').value)||4;
-    curV.maxRange=Number($('maxRange').value)||(/punch/i.test(curV.name)?450:180);
-    curV.chargeEfficiency=Math.min(100,Math.max(1,Number($('chargeEfficiency').value)||90));
-  }
+  v().name=$('profileName').value.trim()||v().name;
+  v().reg=$('profileReg').value.trim().toUpperCase();
+  v().petrolMileage=Number($('petrolMileage').value)||0;
+  v().batteryCapacity=Number($('batteryCapacity').value)||4;
+  v().maxRange=Number($('maxRange').value)||(/punch/i.test(v().name)?450:180);
+  v().chargeEfficiency=Math.min(100,Math.max(1,Number($('chargeEfficiency').value)||90));
   persist();
   renderAll();
   alert('Profile updated successfully.');
@@ -1013,7 +951,6 @@ $('exportCsv').onclick=()=>{
   URL.revokeObjectURL(a.href);
 };
 
-
 $('importFile').onchange=async e=>{
   try{
     let x=JSON.parse(await e.target.files[0].text());
@@ -1035,14 +972,10 @@ function renderAll(){
     });
   });
   let x=v();
-  if(!db.selected || !db.vehicles.some(item=>item.id===db.selected)){
-    db.selected = db.vehicles[0]?.id || null;
-    x = v();
-  }
-  $('vehicleSwitch').textContent = x ? (x.name+' ▾') : 'No Vehicle ▾';
+  $('vehicleSwitch').textContent=x.name+' ▾';
   populateStatsScopes();
-  $('petrolRate').value=x?x.petrolRate:105;
-  $('electricRate').value=x?x.electricRate:8.5;
+  $('petrolRate').value=x.petrolRate;
+  $('electricRate').value=x.electricRate;
   resetRide();
   renderHome();
   renderRides();
