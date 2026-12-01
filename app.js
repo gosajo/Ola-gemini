@@ -15,7 +15,7 @@ const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id).value||0);
 const estimatedEnergy=(from,to)=>{let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(v().batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(v().chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
 const currentOdo=()=>v().rides.length?Math.max(...v().rides.map(r=>Number(r.odo)||0)):0;
 const sorted=()=>[...v().rides].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.odo)-Number(b.odo));
-const kmRide=(r,i,list)=>{const s=Array.isArray(list)?list:sorted();return Math.max(0,(Number(r.odo)||0)-(i>0?(Number(s[i-1].odo)||0):0));};
+const kmRide=(r,i,list)=>{const s=Array.isArray(list)?list:sorted();const cur=Number(r.odo)||0;const prev=i>0?(Number(s[i-1].odo)||0):0;return cur>=prev?(cur-prev):cur;};
 
 let selectedRideIds = new Set();
 
@@ -161,11 +161,28 @@ function renderHome(){
   triggerNotifications();
 }
 
+function syncOdoFromNumberInput(){
+  const numEl = $('currentOdoInput');
+  const slider = $('currentOdo');
+  if(!numEl || !slider) return;
+  const raw = numEl.value;
+  if(raw === '') return;
+  const nextVal = Math.max(0, Math.round(Number(raw) || 0));
+  if(Number(slider.max) < nextVal) slider.max = String(nextVal);
+  if(Number(slider.min) > nextVal) slider.min = String(nextVal);
+  slider.value = String(nextVal);
+  $('odoRangeHint').textContent=`Range: ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()} km`;
+  previewCalc();
+}
+
 function previewCalc(){
   let prev=Math.round(currentOdo()),now=Math.round(val('currentOdo')),distance=now-prev,energy=estimatedEnergy(val('batteryFrom'),val('batteryTo')),rate=val('electricRate');
   let src=$('chargeSource').value;
   let cRate=(src==='Home Solar'||src==='Office / Free')?0:rate;
   let bFrom=Math.round(val('batteryFrom')),bTo=Math.round(val('batteryTo'));
+  if($('currentOdoInput') && document.activeElement !== $('currentOdoInput')) {
+    $('currentOdoInput').value = String(now);
+  }
   $('energy').value=energy.toFixed(2);
   $('batteryFromValue').textContent=String(bFrom);
   $('batteryToValue').textContent=String(bTo);
@@ -176,6 +193,7 @@ function previewCalc(){
   $('calcCostKm').textContent=distance>0?fmt(energy*cRate/distance):'—';
 }
 ['currentOdo','batteryFrom','batteryTo','electricRate','chargeSource'].forEach(id=>$(id).addEventListener('input',previewCalc));
+if($('currentOdoInput')) $('currentOdoInput').addEventListener('input',syncOdoFromNumberInput);
 
 window.stepVal=(id,delta,min,max)=>{
   let el=$(id);
@@ -200,7 +218,8 @@ function configureOdoSlider(value=currentOdo(),editing=false){
   slider.max=Math.max(valNum+range,base+range,range);
   slider.step='1';
   slider.value=valNum;
-  $('odoRangeHint').textContent=`Slide from ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()}`;
+  if($('currentOdoInput')) $('currentOdoInput').value=String(valNum);
+  $('odoRangeHint').textContent=`Range: ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()} km`;
   previewCalc();
 }
 
@@ -242,7 +261,7 @@ function initChargeDate(){
 $('rideForm').onsubmit=e=>{
   e.preventDefault();
   let oldId=$('rideId').value,odo=Math.round(val('currentOdo')),previous=Math.round(currentOdo());
-  if(odo<previous&&!oldId){alert('Current odometer cannot be lower than the last saved odometer.');return}
+  if(odo<0){alert('Enter a valid odometer reading.');return}
   let bFrom=Math.round(val('batteryFrom')),bTo=Math.round(val('batteryTo'));
   let r={
     id:oldId||uid(),
@@ -573,7 +592,8 @@ function vehicleRideRows(vehicle){
   let rows=[...(vehicle.rides||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date))||Number(a.odo)-Number(b.odo));
   let previous=0;
   return rows.map(r=>{
-    let odo=Number(r.odo)||0,dist=Math.max(0,odo-previous);
+    let odo=Number(r.odo)||0;
+    let dist=odo>=previous?(odo-previous):odo;
     previous=Math.max(previous,odo);
     let energy=Math.max(0,Number(r.energy)||0),electricRate=Math.max(0,Number(r.electricRate??vehicle.electricRate)||0),petrolMileage=Number(vehicle.petrolMileage)||0,petrolRate=Math.max(0,Number(r.petrolRate??vehicle.petrolRate)||0);
     let cost= (r.chargeSource==='Home Solar'||r.chargeSource==='Office / Free') ? 0 : energy*electricRate;
@@ -951,248 +971,6 @@ $('exportCsv').onclick=()=>{
   URL.revokeObjectURL(a.href);
 };
 
-
-function parseMonthCode(monthStr) {
-  if (!monthStr) return '';
-  const monthMap = {
-    jan: '01', january: '01',
-    feb: '02', february: '02',
-    mar: '03', march: '03',
-    apr: '04', april: '04',
-    may: '05',
-    jun: '06', june: '06',
-    jul: '07', july: '07',
-    aug: '08', august: '08',
-    sep: '09', sept: '09', september: '09',
-    oct: '10', october: '10',
-    nov: '11', november: '11',
-    dec: '12', december: '12'
-  };
-  const clean = String(monthStr).trim().toLowerCase();
-  if (/^(0?[1-9]|1[0-2])$/.test(clean)) return String(Number(clean)).padStart(2, '0');
-  return monthMap[clean] || '';
-}
-
-function fallbackDateForMonth(monthStr, yearStr) {
-  const yrMatch = String(yearStr || '').match(/\b(20\d{2}|19\d{2})\b/);
-  const yr = yrMatch ? yrMatch[1] : (($('statsYear')?.value && /^\d{4}$/.test($('statsYear').value)) ? $('statsYear').value : new Date().getFullYear().toString());
-  let mCode = parseMonthCode(monthStr);
-  if (!mCode) {
-    const selectedMonth = $('statsMonth')?.value || '';
-    if (/^\d{4}-\d{2}$/.test(selectedMonth)) {
-      mCode = selectedMonth.slice(5, 7);
-    } else {
-      mCode = new Date().toISOString().slice(5, 7);
-    }
-  }
-  return `${yr}-${mCode}-01`;
-}
-
-function detectMonthAndYearFromText(text) {
-  const monthRegex = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b/i;
-  const yearRegex = /\b(20\d{2}|19\d{2})\b/;
-  const mMatch = String(text || '').match(monthRegex);
-  const yMatch = String(text || '').match(yearRegex);
-  return {
-    month: mMatch ? mMatch[1] : '',
-    year: yMatch ? yMatch[1] : ''
-  };
-}
-
-function parseRideRowsFromPdfText(rawText) {
-  const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  const docDetected = detectMonthAndYearFromText(lines.slice(0, 15).join(' '));
-  let activeMonth = docDetected.month;
-  let activeYear = docDetected.year;
-
-  const parsedRides = [];
-  const vehicle = v();
-  let runningOdo = currentOdo();
-
-  lines.forEach(line => {
-    // Skip summary, total, average, header, and footer lines
-    if (/\b(total|summary|average|avg|so far|this month|this year|report|page|generated|petrol saved|electricity cost|net savings)\b/i.test(line)) {
-      return;
-    }
-
-    // Update active month/year if a line is a section/month heading
-    const lineMY = detectMonthAndYearFromText(line);
-    const hasFullDate = /\b\d{4}-\d{2}-\d{2}\b/.test(line) || /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/.test(line);
-    const pctRangeMatch = line.match(/(\d{1,3})\s*%\s*-\s*(\d{1,3})\s*%/);
-    const nums = (line.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-
-    if (!hasFullDate && !pctRangeMatch && lineMY.month) {
-      activeMonth = lineMY.month;
-      if (lineMY.year) activeYear = lineMY.year;
-      return;
-    }
-
-    // Require either a battery % range or a clear ride row with date + numbers
-    if (!pctRangeMatch && (!hasFullDate || nums.length < 2)) {
-      return;
-    }
-
-    const fullDateMatch = line.match(/\b(\d{4}-\d{2}-\d{2})\b/) || line.match(/\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/);
-    let dateVal = '';
-    if (fullDateMatch) {
-      const rawD = fullDateMatch[1];
-      if (/^\d{4}-\d{2}-\d{2}$/.test(rawD)) {
-        dateVal = rawD;
-      } else {
-        const parts = rawD.split(/[/-]/);
-        let yr = parts[2];
-        if (yr.length === 2) yr = '20' + yr;
-        const p0 = Number(parts[0]), p1 = Number(parts[1]);
-        const day = p0 > 12 ? p0 : (p1 > 12 ? p1 : p0);
-        const month = p0 > 12 ? p1 : (p1 > 12 ? p0 : p1);
-        const clampedMonth = Math.min(12, Math.max(1, month || 1));
-        const maxDay = new Date(Number(yr) || 2026, clampedMonth, 0).getDate();
-        const clampedDay = Math.min(maxDay, Math.max(1, day || 1));
-        dateVal = `${yr}-${String(clampedMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
-      }
-    } else {
-      dateVal = fallbackDateForMonth(lineMY.month || activeMonth, lineMY.year || activeYear);
-    }
-
-    let bFrom = pctRangeMatch ? Math.min(100, Math.max(0, Number(pctRangeMatch[1]))) : 80;
-    let bTo = pctRangeMatch ? Math.min(100, Math.max(0, Number(pctRangeMatch[2]))) : 20;
-    const expectedUsed = Math.max(0, bFrom - bTo);
-
-    let dist = 0;
-    let odo = 0;
-    if (pctRangeMatch) {
-      const afterRange = line.slice(line.indexOf(pctRangeMatch[0]) + pctRangeMatch[0].length);
-      const afterNums = (afterRange.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-      if (afterNums.length >= 3 && Math.abs(afterNums[0] - expectedUsed) <= 1) {
-        dist = Number(afterNums[1]) || 0;
-        odo = Math.round(Number(afterNums[2]) || 0);
-      } else if (afterNums.length >= 2) {
-        dist = Number(afterNums[0]) || 0;
-        odo = Math.round(Number(afterNums[1]) || 0);
-      } else if (afterNums.length === 1) {
-        dist = Number(afterNums[0]) || 0;
-      }
-    } else {
-      // Dated row without % range: look for distance and odometer numbers
-      const cleanNums = nums.filter(n => n > 0 && n < 500000);
-      if (cleanNums.length >= 2) {
-        dist = cleanNums[0];
-        odo = Math.round(cleanNums[1]);
-      } else if (cleanNums.length === 1) {
-        dist = cleanNums[0];
-      }
-    }
-
-    if (dist <= 0 && odo <= 0) return;
-
-    if (odo > 0) {
-      if (dist <= 0 && runningOdo > 0 && odo >= runningOdo) {
-        dist = odo - runningOdo;
-      }
-      if (odo > runningOdo) runningOdo = odo;
-    } else if (dist > 0) {
-      runningOdo = Math.round(runningOdo + dist);
-      odo = runningOdo;
-    }
-
-    const cap = Number(vehicle.batteryCapacity) || 4;
-    const eff = Math.min(100, Math.max(1, Number(vehicle.chargeEfficiency) || 90));
-    const energy = Number(((Math.max(0, bFrom - bTo) / 100) * cap) / (eff / 100));
-
-    parsedRides.push({
-      id: uid(),
-      date: dateVal,
-      bFrom,
-      bTo,
-      odo: odo || runningOdo,
-      energy,
-      petrolRate: Number(vehicle.petrolRate) || 105,
-      electricRate: Number(vehicle.electricRate) || 8.5,
-      tag: 'City',
-      chargeSource: 'Home Grid',
-      startLoc: '',
-      endLoc: '',
-      notes: `Imported from PDF (${fullDateMatch ? 'dated' : 'month: ' + dateVal.slice(0, 7)})`
-    });
-  });
-
-  return parsedRides;
-}
-
-async function loadPdfJsFallback() {
-  if (window.pdfjsLib) return window.pdfjsLib;
-  await new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
-    s.onload = resolve;
-    s.onerror = () => reject(new Error('Could not load PDF reader library. Check internet connection or allow CDN scripts.'));
-    document.head.appendChild(s);
-  });
-  return window.pdfjsLib;
-}
-
-async function extractTextFromPdfFile(file) {
-  const pdfjs = window.pdfjsLib || await loadPdfJsFallback();
-  try {
-    pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  } catch (e) {}
-
-  const arrayBuffer = await file.arrayBuffer();
-  let pdfDoc;
-  try {
-    pdfDoc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
-  } catch (workerErr) {
-    // Fallback without worker thread if worker script fails to load
-    pdfDoc = await pdfjs.getDocument({ data: arrayBuffer, disableWorker: true }).promise;
-  }
-
-  let allText = '';
-  for (let p = 1; p <= pdfDoc.numPages; p++) {
-    const page = await pdfDoc.getPage(p);
-    const content = await page.getTextContent();
-    const lineMap = new Map();
-    content.items.forEach(item => {
-      if (!item.str || !item.str.trim()) return;
-      const y = Math.round((item.transform && item.transform[5]) || 0);
-      if (!lineMap.has(y)) lineMap.set(y, []);
-      lineMap.get(y).push({ x: (item.transform && item.transform[4]) || 0, str: item.str.trim() });
-    });
-    const sortedYs = [...lineMap.keys()].sort((a, b) => b - a);
-    sortedYs.forEach(y => {
-      const rowText = lineMap.get(y).sort((a, b) => a.x - b.x).map(i => i.str).join(' ');
-      allText += rowText + '\n';
-    });
-  }
-  return allText;
-}
-
-if ($('importPdfBtn') && $('importPdfFile')) {
-  $('importPdfBtn').onclick = () => $('importPdfFile').click();
-  $('importPdfFile').onchange = async e => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    try {
-      const text = await extractTextFromPdfFile(file);
-      if (!text || !text.trim()) {
-        alert('No readable text found in this PDF. If it is a scanned/image PDF, export or select text first.');
-        return;
-      }
-      const imported = parseRideRowsFromPdfText(text);
-      if (!imported.length) {
-        alert('PDF text was read, but no ride log rows matched. Check that the PDF contains ride rows with battery % or distance/odometer.');
-      } else if (confirm(`Found ${imported.length} ride log row(s) in "${file.name}". Add them to ${v().name}?`)) {
-        v().rides.push(...imported);
-        persist();
-        renderAll();
-        alert(`Added ${imported.length} ride log(s) successfully.`);
-      }
-    } catch (err) {
-      alert('Failed to read PDF: ' + (err && err.message ? err.message : 'Unknown error'));
-    } finally {
-      e.target.value = '';
-    }
-  };
-}
 
 $('importFile').onchange=async e=>{
   try{

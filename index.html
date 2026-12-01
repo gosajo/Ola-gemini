@@ -524,13 +524,14 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 
       <label>Current Odo (km)</label>
       <div class="slider-block">
+        <input id="currentOdoInput" type="number" min="0" step="1" value="0" placeholder="Enter exact odometer (km)" style="margin-bottom:8px">
         <div class="stepper-row">
           <button type="button" class="step-btn" aria-label="Decrease odometer" onclick="stepOdo(-1)">−</button>
           <div class="slider-value" id="currentOdoValue">0</div>
           <button type="button" class="step-btn" aria-label="Increase odometer" onclick="stepOdo(1)">+</button>
         </div>
         <input id="currentOdo" type="range" min="0" max="180" step="1" value="0" required>
-        <small class="muted" id="odoRangeHint">Slide up to 180 from the previous reading</small>
+        <small class="muted" id="odoRangeHint">Type any odometer reading (for missed entries or jumps like 5,000 km) or slide/step</small>
       </div>
 
       <label>Estimated electricity used (kWh)</label>
@@ -806,8 +807,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <button type="button" class="btn" id="exportToggleBtn">Export</button>
     <label class="btn" for="importFile" style="display:inline-block;margin:0">Import Backup</label>
     <input class="hidden" id="importFile" type="file" accept="application/json">
-    <button type="button" class="btn" id="importPdfBtn">Import PDF Log</button>
-    <input class="hidden" id="importPdfFile" type="file" accept="application/pdf">
   </div>
   <div class="export-menu hidden" id="exportOptionsBox">
     <button type="button" class="btn" id="exportData">JSON</button>
@@ -826,7 +825,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 </div>
 
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="app.js"></script>
 <script>
 document.addEventListener('click', function(e) {
