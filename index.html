@@ -806,6 +806,8 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <button type="button" class="btn" id="exportToggleBtn">Export</button>
     <label class="btn" for="importFile" style="display:inline-block;margin:0">Import Backup</label>
     <input class="hidden" id="importFile" type="file" accept="application/json">
+    <button type="button" class="btn" id="importPdfBtn">Import PDF Log</button>
+    <input class="hidden" id="importPdfFile" type="file" accept="application/pdf">
   </div>
   <div class="export-menu hidden" id="exportOptionsBox">
     <button type="button" class="btn" id="exportData">JSON</button>
@@ -824,6 +826,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 </div>
 
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="app.js"></script>
 <script>
 document.addEventListener('click', function(e) {

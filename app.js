@@ -951,6 +951,181 @@ $('exportCsv').onclick=()=>{
   URL.revokeObjectURL(a.href);
 };
 
+
+function fallbackDateForMonth(monthStr, yearStr) {
+  const yr = /^\d{4}$/.test(String(yearStr || '').trim())
+    ? String(yearStr).trim()
+    : ($('statsYear')?.value || new Date().getFullYear().toString());
+  const monthMap = {
+    jan: '01', january: '01',
+    feb: '02', february: '02',
+    mar: '03', march: '03',
+    apr: '04', april: '04',
+    may: '05',
+    jun: '06', june: '06',
+    jul: '07', july: '07',
+    aug: '08', august: '08',
+    sep: '09', sept: '09', september: '09',
+    oct: '10', october: '10',
+    nov: '11', november: '11',
+    dec: '12', december: '12'
+  };
+  let mCode = '';
+  if (monthStr) {
+    const clean = String(monthStr).trim().toLowerCase();
+    if (/^(0?[1-9]|1[0-2])$/.test(clean)) mCode = String(Number(clean)).padStart(2, '0');
+    else if (monthMap[clean]) mCode = monthMap[clean];
+  }
+  if (!mCode) {
+    const selectedMonth = $('statsMonth')?.value || new Date().toISOString().slice(0, 7);
+    mCode = selectedMonth.slice(5, 7) || new Date().toISOString().slice(5, 7);
+  }
+  return `${yr}-${mCode}-01`;
+}
+
+function parseRideRowsFromPdfText(rawText) {
+  const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const full = lines.join(' | ');
+  const headerMonthMatch = full.match(/RideLog\s+Report\s*·\s*([A-Za-z]+)\s+(\d{4})/i);
+  const defaultMonth = headerMonthMatch ? headerMonthMatch[1] : '';
+  const defaultYear = headerMonthMatch ? headerMonthMatch[2] : '';
+
+  const parsedRides = [];
+  const vehicle = v();
+  let runningOdo = currentOdo();
+
+  lines.forEach(line => {
+    // Skip report headers/footers/summary lines
+    if (/^(RideLog Report|S\.No\.|Battery Used|Summary Statistics|Total Distance|Total Net Savings)/i.test(line)) return;
+
+    const fullDateMatch = line.match(/\b(\d{4}-\d{2}-\d{2})\b/) || line.match(/\b(\d{2}[/-]\d{2}[/-]\d{4})\b/);
+    const pctRangeMatch = line.match(/(\d{1,3})\s*%\s*-\s*(\d{1,3})\s*%/);
+    const monthWordMatch = line.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b/i);
+
+    // Extract numbers from row if it looks like a ride entry (has battery % range or distance/odo)
+    const nums = (line.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    if (!pctRangeMatch && nums.length < 2) return;
+
+    let dateVal = '';
+    if (fullDateMatch) {
+      const rawD = fullDateMatch[1];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rawD)) {
+        dateVal = rawD;
+      } else {
+        const parts = rawD.split(/[/-]/);
+        dateVal = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+    } else {
+      dateVal = fallbackDateForMonth(monthWordMatch ? monthWordMatch[1] : defaultMonth, defaultYear);
+    }
+
+    let bFrom = pctRangeMatch ? Math.min(100, Math.max(0, Number(pctRangeMatch[1]))) : 80;
+    let bTo = pctRangeMatch ? Math.min(100, Math.max(0, Number(pctRangeMatch[2]))) : 20;
+
+    // Try to locate distance and odometer from numbers in the line
+    let dist = 0;
+    let odo = 0;
+    if (pctRangeMatch) {
+      // Often format in RideLog PDF: idx, bFrom, bTo, usedPct, dist, odo, avgKmPct, units, petrolSaved, elecCost, netSav
+      const afterRange = line.slice(line.indexOf(pctRangeMatch[0]) + pctRangeMatch[0].length);
+      const afterNums = (afterRange.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+      if (afterNums.length >= 3) {
+        dist = Number(afterNums[1]) || 0;
+        odo = Math.round(Number(afterNums[2]) || 0);
+      } else if (afterNums.length >= 2) {
+        dist = Number(afterNums[0]) || 0;
+        odo = Math.round(Number(afterNums[1]) || 0);
+      }
+    } else if (nums.length >= 2) {
+      dist = Number(nums[0]) || 0;
+      odo = Math.round(Number(nums[1]) || 0);
+    }
+
+    if (!odo && dist > 0) {
+      runningOdo = Math.round(runningOdo + dist);
+      odo = runningOdo;
+    } else if (odo > runningOdo) {
+      runningOdo = odo;
+    }
+
+    if (!odo && dist <= 0) return;
+
+    const cap = Number(vehicle.batteryCapacity) || 4;
+    const eff = Math.min(100, Math.max(1, Number(vehicle.chargeEfficiency) || 90));
+    const energy = Number(((Math.max(0, bFrom - bTo) / 100) * cap) / (eff / 100));
+
+    parsedRides.push({
+      id: uid(),
+      date: dateVal,
+      bFrom,
+      bTo,
+      odo: odo || runningOdo,
+      energy,
+      petrolRate: Number(vehicle.petrolRate) || 105,
+      electricRate: Number(vehicle.electricRate) || 8.5,
+      tag: 'City',
+      chargeSource: 'Home Grid',
+      startLoc: '',
+      endLoc: '',
+      notes: `Imported from PDF (${fullDateMatch ? 'dated' : 'month fallback'})`
+    });
+  });
+
+  return parsedRides;
+}
+
+async function extractTextFromPdfFile(file) {
+  if (!window.pdfjsLib) {
+    throw new Error('PDF reader library did not load.');
+  }
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  let allText = '';
+  for (let p = 1; p <= pdfDoc.numPages; p++) {
+    const page = await pdfDoc.getPage(p);
+    const content = await page.getTextContent();
+    // Group items roughly by Y coordinate so table rows stay on lines
+    const lineMap = new Map();
+    content.items.forEach(item => {
+      if (!item.str || !item.str.trim()) return;
+      const y = Math.round((item.transform && item.transform[5]) || 0);
+      if (!lineMap.has(y)) lineMap.set(y, []);
+      lineMap.get(y).push({ x: (item.transform && item.transform[4]) || 0, str: item.str.trim() });
+    });
+    const sortedYs = [...lineMap.keys()].sort((a, b) => b - a);
+    sortedYs.forEach(y => {
+      const rowText = lineMap.get(y).sort((a, b) => a.x - b.x).map(i => i.str).join(' ');
+      allText += rowText + '\n';
+    });
+  }
+  return allText;
+}
+
+if ($('importPdfBtn') && $('importPdfFile')) {
+  $('importPdfBtn').onclick = () => $('importPdfFile').click();
+  $('importPdfFile').onchange = async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await extractTextFromPdfFile(file);
+      const imported = parseRideRowsFromPdfText(text);
+      if (!imported.length) {
+        alert('Could not find ride log rows in this PDF.');
+      } else if (confirm(`Found ${imported.length} ride log row(s) in "${file.name}". Add them to ${v().name}?`)) {
+        v().rides.push(...imported);
+        persist();
+        renderAll();
+        alert(`Added ${imported.length} ride log(s) successfully.`);
+      }
+    } catch (err) {
+      alert('Failed to read PDF: ' + (err && err.message ? err.message : 'Unknown error'));
+    } finally {
+      e.target.value = '';
+    }
+  };
+}
+
 $('importFile').onchange=async e=>{
   try{
     let x=JSON.parse(await e.target.files[0].text());
