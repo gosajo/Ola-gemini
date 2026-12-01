@@ -37,17 +37,37 @@ function applyTheme(){
   $('themeToggle').textContent=db.theme==='dark'?'☀':'☾';
 }
 
-$('vehicleSwitch').onclick=()=>{
-  let names=db.vehicles.map((x,i)=>`${i+1}. ${x.name} (${x.reg||'no reg'})`).join('\n');
-  let pick=prompt('Switch vehicle. Enter number:\n'+names);
-  let n=Number(pick)-1;
-  if(Number.isInteger(n)&&db.vehicles[n]){
-    db.selected=db.vehicles[n].id;
-    selectedRideIds.clear();
-    persist();
-    renderAll();
-  }
+
+window.openVehiclePicker = () => {
+  let list = $('vehiclePickerList');
+  if(!list) return;
+  list.innerHTML = db.vehicles.map(vItem => {
+    let active = vItem.id === db.selected;
+    return `<button type="button" class="btn" style="width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;${active?'background:var(--accent2);border-color:var(--accent);font-weight:800;':''}" onclick="selectVehicleModal('${vItem.id}')">
+      <div>
+        <div style="font-weight:700;font-size:15px;color:var(--ink);">${esc(vItem.name)}</div>
+        <div style="font-size:12px;color:var(--muted);">${esc(vItem.reg||'No registration')} · ${vItem.rides.length} rides</div>
+      </div>
+      ${active ? '<span style="color:var(--accent);font-weight:800;">✓ Active</span>' : ''}
+    </button>`;
+  }).join('');
+  $('vehiclePickerModal').classList.remove('hidden');
 };
+
+window.closeVehiclePicker = () => {
+  $('vehiclePickerModal').classList.add('hidden');
+};
+
+window.selectVehicleModal = (id) => {
+  db.selected = id;
+  selectedRideIds.clear();
+  persist();
+  renderAll();
+  closeVehiclePicker();
+};
+
+$('vehicleSwitch').onclick = () => window.openVehiclePicker();
+
 
 function latestRide(){return [...v().rides].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0))[0]}
 
@@ -106,7 +126,7 @@ function formatReadableDate(iso){
 }
 
 function renderHome(){
-  if($('homeProfileName'))$('homeProfileName').textContent=(db.profileName||'Gowtham').trim()||'Gowtham';
+  let nameStr = (db.profileName||'Gowtham').trim()||'Gowtham'; if($('homeProfileName'))$('homeProfileName').textContent=nameStr; if($('headerGreeting'))$('headerGreeting').textContent='Welcome '+nameStr;
   let rides=sorted(),last=latestRide(),odo=currentOdo(),dist=0,units=0,cost=0;
   rides.forEach((r,i)=>{
     let d=kmRide(r,i),energy=Number(r.energy)||0;
