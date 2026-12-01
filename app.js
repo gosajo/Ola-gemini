@@ -433,7 +433,61 @@ $('serviceForm').onsubmit=e=>{
   renderHome();
 };
 
+
+function renderComponentWear() {
+  let odo = currentOdo();
+  let vItem = v();
+  let services = vItem.services || [];
+
+  // Helper to find latest service odo for keyword
+  function getLastServiceOdo(keyword) {
+    let matches = services.filter(s => (s.name || '').toLowerCase().includes(keyword) || (s.type || '').toLowerCase().includes(keyword));
+    if (!matches.length) return 0;
+    return Math.max(...matches.map(s => Number(s.atOdo) || 0));
+  }
+
+  // Thresholds (in km)
+  let intervals = { brake: 8000, tyre: 12000, gear: 15000, fluid: 10000 };
+
+  let brakeLast = getLastServiceOdo('brake');
+  let tyreLast = getLastServiceOdo('tyre');
+  let gearLast = getLastServiceOdo('gear');
+  let fluidLast = getLastServiceOdo('fluid');
+
+  let brakeRem = Math.max(0, intervals.brake - (odo - brakeLast));
+  let tyreRem = Math.max(0, intervals.tyre - (odo - tyreLast));
+  let gearRem = Math.max(0, intervals.gear - (odo - gearLast));
+  let fluidRem = Math.max(0, intervals.fluid - (odo - fluidLast));
+
+  let brakePct = Math.min(100, Math.round((brakeRem / intervals.brake) * 100));
+  let tyrePct = Math.min(100, Math.round((tyreRem / intervals.tyre) * 100));
+  let gearPct = Math.min(100, Math.round((gearRem / intervals.gear) * 100));
+  let fluidPct = Math.min(100, Math.round((fluidRem / intervals.fluid) * 100));
+
+  if($('wearBrakePads')) {
+    $('wearBrakePads').textContent = `${brakePct}% (${brakeRem.toLocaleString()} km left)`;
+    $('barBrakePads').style.width = brakePct + '%';
+    $('barBrakePads').style.background = brakePct < 20 ? 'var(--danger)' : (brakePct < 50 ? 'var(--amber)' : 'var(--accent)');
+  }
+  if($('wearTyres')) {
+    $('wearTyres').textContent = `${tyrePct}% (${tyreRem.toLocaleString()} km left)`;
+    $('barTyres').style.width = tyrePct + '%';
+    $('barTyres').style.background = tyrePct < 20 ? 'var(--danger)' : (tyrePct < 50 ? 'var(--amber)' : 'var(--accent)');
+  }
+  if($('wearGearOil')) {
+    $('wearGearOil').textContent = `${gearPct}% (${gearRem.toLocaleString()} km left)`;
+    $('barGearOil').style.width = gearPct + '%';
+    $('barGearOil').style.background = gearPct < 20 ? 'var(--danger)' : (gearPct < 50 ? 'var(--amber)' : 'var(--accent)');
+  }
+  if($('wearBrakeFluid')) {
+    $('wearBrakeFluid').textContent = `${fluidPct}% (${fluidRem.toLocaleString()} km left)`;
+    $('barBrakeFluid').style.width = fluidPct + '%';
+    $('barBrakeFluid').style.background = fluidPct < 20 ? 'var(--danger)' : (fluidPct < 50 ? 'var(--amber)' : 'var(--accent)');
+  }
+}
+
 function renderServices(){
+  renderComponentWear();
   let odo=currentOdo(),now=new Date().toISOString().slice(0,10);
   let totalMaintCost=v().services.reduce((acc,s)=>acc+(Number(s.cost)||0),0);
   let rides=sorted(),dist=0,powerCost=0;
