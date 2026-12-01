@@ -952,10 +952,8 @@ $('exportCsv').onclick=()=>{
 };
 
 
-function fallbackDateForMonth(monthStr, yearStr) {
-  const yr = /^\d{4}$/.test(String(yearStr || '').trim())
-    ? String(yearStr).trim()
-    : ($('statsYear')?.value || new Date().getFullYear().toString());
+function parseMonthCode(monthStr) {
+  if (!monthStr) return '';
   const monthMap = {
     jan: '01', january: '01',
     feb: '02', february: '02',
@@ -970,48 +968,71 @@ function fallbackDateForMonth(monthStr, yearStr) {
     nov: '11', november: '11',
     dec: '12', december: '12'
   };
-  let mCode = '';
-  if (monthStr) {
-    const clean = String(monthStr).trim().toLowerCase();
-    if (/^(0?[1-9]|1[0-2])$/.test(clean)) mCode = String(Number(clean)).padStart(2, '0');
-    else if (monthMap[clean]) mCode = monthMap[clean];
-  }
+  const clean = String(monthStr).trim().toLowerCase();
+  if (/^(0?[1-9]|1[0-2])$/.test(clean)) return String(Number(clean)).padStart(2, '0');
+  return monthMap[clean] || '';
+}
+
+function fallbackDateForMonth(monthStr, yearStr) {
+  const yrMatch = String(yearStr || '').match(/\b(20\d{2}|19\d{2})\b/);
+  const yr = yrMatch ? yrMatch[1] : (($('statsYear')?.value && /^\d{4}$/.test($('statsYear').value)) ? $('statsYear').value : new Date().getFullYear().toString());
+  let mCode = parseMonthCode(monthStr);
   if (!mCode) {
-    const selectedMonth = $('statsMonth')?.value || new Date().toISOString().slice(0, 7);
-    mCode = selectedMonth.slice(5, 7) || new Date().toISOString().slice(5, 7);
+    const selectedMonth = $('statsMonth')?.value || '';
+    if (/^\d{4}-\d{2}$/.test(selectedMonth)) {
+      mCode = selectedMonth.slice(5, 7);
+    } else {
+      mCode = new Date().toISOString().slice(5, 7);
+    }
   }
   return `${yr}-${mCode}-01`;
 }
 
+function detectMonthAndYearFromText(text) {
+  const monthRegex = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b/i;
+  const yearRegex = /\b(20\d{2}|19\d{2})\b/;
+  const mMatch = String(text || '').match(monthRegex);
+  const yMatch = String(text || '').match(yearRegex);
+  return {
+    month: mMatch ? mMatch[1] : '',
+    year: yMatch ? yMatch[1] : ''
+  };
+}
+
 function parseRideRowsFromPdfText(rawText) {
   const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  const full = lines.join(' | ');
-  const headerMonthMatch = full.match(/RideLog\s+Report\s*·\s*([A-Za-z]+)\s+(\d{4})/i);
-  let activeMonth = headerMonthMatch ? headerMonthMatch[1] : '';
-  let activeYear = headerMonthMatch ? headerMonthMatch[2] : '';
+  const docDetected = detectMonthAndYearFromText(lines.slice(0, 15).join(' '));
+  let activeMonth = docDetected.month;
+  let activeYear = docDetected.year;
 
   const parsedRides = [];
   const vehicle = v();
   let runningOdo = currentOdo();
 
   lines.forEach(line => {
-    // Update active month/year if a section heading mentions a month & 4-digit year
-    const sectionMonthYear = line.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b[^\d\n]{0,12}(\d{4})/i);
-    if (sectionMonthYear && !/\d{1,2}[/-]\d{1,2}[/-]\d{4}/.test(line)) {
-      activeMonth = sectionMonthYear[1];
-      activeYear = sectionMonthYear[2];
+    // Skip summary, total, average, header, and footer lines
+    if (/\b(total|summary|average|avg|so far|this month|this year|report|page|generated|petrol saved|electricity cost|net savings)\b/i.test(line)) {
+      return;
     }
 
-    // Skip headers, footers, page markers, and summary lines
-    if (/^(RideLog Report|S\.No\.|Battery Used|Summary Statistics|Total Distance|Total Net Savings|Page\s+\d+|Generated\s+on)/i.test(line)) return;
-
-    const fullDateMatch = line.match(/\b(\d{4}-\d{2}-\d{2})\b/) || line.match(/\b(\d{2}[/-]\d{2}[/-]\d{4})\b/);
+    // Update active month/year if a line is a section/month heading
+    const lineMY = detectMonthAndYearFromText(line);
+    const hasFullDate = /\b\d{4}-\d{2}-\d{2}\b/.test(line) || /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/.test(line);
     const pctRangeMatch = line.match(/(\d{1,3})\s*%\s*-\s*(\d{1,3})\s*%/);
-    const monthWordMatch = line.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b/i);
-
     const nums = (line.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-    if (!pctRangeMatch && nums.length < 2) return;
 
+    if (!hasFullDate && !pctRangeMatch && lineMY.month) {
+      activeMonth = lineMY.month;
+      if (lineMY.year) activeYear = lineMY.year;
+      return;
+    }
+
+    // Require either a battery % range or a clear ride row with date + numbers
+    if (!pctRangeMatch && (!hasFullDate || nums.length < 2)) {
+      return;
+    }
+
+    const fullDateMatch = line.match(/\b(\d{4}-\d{2}-\d{2})\b/) || line.match(/\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/);
     let dateVal = '';
     if (fullDateMatch) {
       const rawD = fullDateMatch[1];
@@ -1019,8 +1040,9 @@ function parseRideRowsFromPdfText(rawText) {
         dateVal = rawD;
       } else {
         const parts = rawD.split(/[/-]/);
-        const p0 = Number(parts[0]), p1 = Number(parts[1]), yr = parts[2];
-        // Support DD/MM/YYYY and fallback if first part > 12 vs second > 12
+        let yr = parts[2];
+        if (yr.length === 2) yr = '20' + yr;
+        const p0 = Number(parts[0]), p1 = Number(parts[1]);
         const day = p0 > 12 ? p0 : (p1 > 12 ? p1 : p0);
         const month = p0 > 12 ? p1 : (p1 > 12 ? p0 : p1);
         const clampedMonth = Math.min(12, Math.max(1, month || 1));
@@ -1029,7 +1051,7 @@ function parseRideRowsFromPdfText(rawText) {
         dateVal = `${yr}-${String(clampedMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
       }
     } else {
-      dateVal = fallbackDateForMonth(monthWordMatch ? monthWordMatch[1] : activeMonth, activeYear);
+      dateVal = fallbackDateForMonth(lineMY.month || activeMonth, lineMY.year || activeYear);
     }
 
     let bFrom = pctRangeMatch ? Math.min(100, Math.max(0, Number(pctRangeMatch[1]))) : 80;
@@ -1042,7 +1064,6 @@ function parseRideRowsFromPdfText(rawText) {
       const afterRange = line.slice(line.indexOf(pctRangeMatch[0]) + pctRangeMatch[0].length);
       const afterNums = (afterRange.match(/\d+(?:\.\d+)?/g) || []).map(Number);
       if (afterNums.length >= 3 && Math.abs(afterNums[0] - expectedUsed) <= 1) {
-        // RideLog PDF layout: [usedPct, dist, odo, ...]
         dist = Number(afterNums[1]) || 0;
         odo = Math.round(Number(afterNums[2]) || 0);
       } else if (afterNums.length >= 2) {
@@ -1051,19 +1072,28 @@ function parseRideRowsFromPdfText(rawText) {
       } else if (afterNums.length === 1) {
         dist = Number(afterNums[0]) || 0;
       }
-    } else if (nums.length >= 2) {
-      dist = Number(nums[0]) || 0;
-      odo = Math.round(Number(nums[1]) || 0);
+    } else {
+      // Dated row without % range: look for distance and odometer numbers
+      const cleanNums = nums.filter(n => n > 0 && n < 500000);
+      if (cleanNums.length >= 2) {
+        dist = cleanNums[0];
+        odo = Math.round(cleanNums[1]);
+      } else if (cleanNums.length === 1) {
+        dist = cleanNums[0];
+      }
     }
 
-    if (!odo && dist > 0) {
+    if (dist <= 0 && odo <= 0) return;
+
+    if (odo > 0) {
+      if (dist <= 0 && runningOdo > 0 && odo >= runningOdo) {
+        dist = odo - runningOdo;
+      }
+      if (odo > runningOdo) runningOdo = odo;
+    } else if (dist > 0) {
       runningOdo = Math.round(runningOdo + dist);
       odo = runningOdo;
-    } else if (odo > runningOdo) {
-      runningOdo = odo;
     }
-
-    if (!odo && dist <= 0) return;
 
     const cap = Number(vehicle.batteryCapacity) || 4;
     const eff = Math.min(100, Math.max(1, Number(vehicle.chargeEfficiency) || 90));
@@ -1082,25 +1112,44 @@ function parseRideRowsFromPdfText(rawText) {
       chargeSource: 'Home Grid',
       startLoc: '',
       endLoc: '',
-      notes: `Imported from PDF (${fullDateMatch ? 'dated' : 'month fallback'})`
+      notes: `Imported from PDF (${fullDateMatch ? 'dated' : 'month: ' + dateVal.slice(0, 7)})`
     });
   });
 
   return parsedRides;
 }
 
+async function loadPdfJsFallback() {
+  if (window.pdfjsLib) return window.pdfjsLib;
+  await new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Could not load PDF reader library. Check internet connection or allow CDN scripts.'));
+    document.head.appendChild(s);
+  });
+  return window.pdfjsLib;
+}
+
 async function extractTextFromPdfFile(file) {
-  if (!window.pdfjsLib) {
-    throw new Error('PDF reader library did not load.');
-  }
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdfjs = window.pdfjsLib || await loadPdfJsFallback();
+  try {
+    pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  } catch (e) {}
+
   const arrayBuffer = await file.arrayBuffer();
-  const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  let pdfDoc;
+  try {
+    pdfDoc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+  } catch (workerErr) {
+    // Fallback without worker thread if worker script fails to load
+    pdfDoc = await pdfjs.getDocument({ data: arrayBuffer, disableWorker: true }).promise;
+  }
+
   let allText = '';
   for (let p = 1; p <= pdfDoc.numPages; p++) {
     const page = await pdfDoc.getPage(p);
     const content = await page.getTextContent();
-    // Group items roughly by Y coordinate so table rows stay on lines
     const lineMap = new Map();
     content.items.forEach(item => {
       if (!item.str || !item.str.trim()) return;
@@ -1124,9 +1173,13 @@ if ($('importPdfBtn') && $('importPdfFile')) {
     if (!file) return;
     try {
       const text = await extractTextFromPdfFile(file);
+      if (!text || !text.trim()) {
+        alert('No readable text found in this PDF. If it is a scanned/image PDF, export or select text first.');
+        return;
+      }
       const imported = parseRideRowsFromPdfText(text);
       if (!imported.length) {
-        alert('Could not find ride log rows in this PDF.');
+        alert('PDF text was read, but no ride log rows matched. Check that the PDF contains ride rows with battery % or distance/odometer.');
       } else if (confirm(`Found ${imported.length} ride log row(s) in "${file.name}". Add them to ${v().name}?`)) {
         v().rides.push(...imported);
         persist();
