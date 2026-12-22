@@ -839,16 +839,134 @@ $('statsScope').onchange = renderStats;
 function buildStatsPdf(period) {
   const vehicles = statsVehicles(), m = $('statsMonth').value, year = $('statsYear').value;
   const allRows = vehicles.flatMap(vehicleRideRows);
-  const rows = allRows.filter(x => period === 'month' ? x.month === m : x.year === year);
+  const rows = allRows
+    .filter(x => period === 'month' ? x.month === m : x.year === year)
+    .sort((a, b) => a.date.localeCompare(b.date) || Number(a.r.odo) - Number(b.r.odo));
   const periodSummary = sumRows(rows), totalSummary = sumRows(allRows);
   const w = window.open('', '_blank');
   if (!w) { alert('Allow pop-ups to generate PDF report.'); return; }
-  const label = period === 'month' ? new Date(m + '-01T00:00:00').toLocaleString('en-IN', { month: 'long', year: 'numeric' }).toUpperCase() : year;
-  const entries = rows.sort((a, b) => a.date.localeCompare(b.date) || Number(a.r.odo) - Number(b.r.odo)).map((x, idx) => {
-    const bFrom = Math.round(Number(x.r.bFrom) || 0), bTo = Math.round(Number(x.r.bTo) || 0), usedPct = Math.max(0, bFrom - bTo);
-    return `<tr><td>${idx + 1}</td><td>${bFrom}% - ${bTo}%</td><td>${usedPct}%</td><td>${Math.round(x.dist)}</td><td>${Math.round(Number(x.r.odo) || 0)}</td><td>${x.energy.toFixed(2)}</td><td>${x.cost.toFixed(2)}</td><td>${(x.saved || 0).toFixed(2)}</td></tr>`;
+
+  const periodLabel = period === 'month'
+    ? new Date(m + '-01T00:00:00').toLocaleString('en-IN', { month: 'long', year: 'numeric' })
+    : `Year ${year}`;
+  const thisPeriodName = period === 'month' ? 'This Month' : 'This Year';
+
+  let kmPctSum = 0;
+  let kmPctCount = 0;
+  const entries = rows.map((x, idx) => {
+    const bFrom = Math.round(Number(x.r.bFrom) || 0);
+    const bTo = Math.round(Number(x.r.bTo) || 0);
+    const usedPct = Math.max(0, bFrom - bTo);
+    const avgKmPct = usedPct > 0 ? (x.dist / usedPct) : 0;
+    if (usedPct > 0) {
+      kmPctSum += avgKmPct;
+      kmPctCount += 1;
+    }
+    const petrolSaved = Number(x.petrol) || 0;
+    const elecCost = Number(x.cost) || 0;
+    const netSavings = x.saved !== null ? Number(x.saved) : (petrolSaved - elecCost);
+    const fmtTrim = n => Number(n.toFixed(2)).toString();
+    return `<tr>
+      <td class="num">${idx + 1}</td>
+      <td>${bFrom}% - ${bTo}%</td>
+      <td class="num">${usedPct}%</td>
+      <td class="num">${Math.round(x.dist)}</td>
+      <td class="num">${Math.round(Number(x.r.odo) || 0)}</td>
+      <td class="num">${avgKmPct > 0 ? fmtTrim(avgKmPct) : '0'}</td>
+      <td class="num">${fmtTrim(x.energy)}</td>
+      <td class="num">${fmtTrim(petrolSaved)}</td>
+      <td class="num">${fmtTrim(elecCost)}</td>
+      <td class="num">${fmtTrim(netSavings)}</td>
+    </tr>`;
   }).join('');
-  w.document.write(`<html><head><title>RideLog_${esc(label)}</title><style>body{font:12px Arial;padding:16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#0284c7;color:#fff}</style></head><body><h1>RideLog Report · ${esc(label)}</h1><table><thead><tr><th>#</th><th>Range</th><th>Used</th><th>Dist</th><th>Odo</th><th>kWh</th><th>Cost</th><th>Saved</th></tr></thead><tbody>${entries || '<tr><td colspan="8">No records.</td></tr>'}</tbody></table><p>Total Distance: ${Math.round(totalSummary.dist)} km · Period Distance: ${Math.round(periodSummary.dist)} km</p><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),150));<\/script></body></html>`);
+
+  const overallAvgKmPct = kmPctCount > 0 ? (kmPctSum / kmPctCount).toFixed(3) : '0.000';
+  const totalDistSoFar = Math.round(totalSummary.dist).toLocaleString('en-IN');
+  const totalDistPeriod = Math.round(periodSummary.dist).toLocaleString('en-IN');
+  const totalNetSoFar = totalSummary.saved.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const totalNetPeriod = periodSummary.saved.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  w.document.write(`<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>RideLog_${esc(periodLabel.replace(/\s+/g, '_'))}</title>
+<style>
+  body { font: 12px/1.4 "Segoe UI", Arial, sans-serif; color: #1f2937; padding: 18px; margin: 0; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  th, td { border: 1px solid #d1d5db; padding: 7px 8px; vertical-align: middle; }
+  .bar th { background: #2f6b55; color: #ffffff; text-align: left; font-weight: 700; font-size: 12px; border-color: #2f6b55; }
+  .colhead th { background: #f3f7f5; color: #111827; text-align: left; font-weight: 700; font-size: 11px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .avg-row td { background: #f9fafb; font-weight: 700; border-top: 2px solid #2f6b55; border-bottom: 2px solid #2f6b55; }
+  .summary-table { width: 42%; min-width: 300px; margin-top: 14px; }
+  .summary-table td:first-child { font-weight: 600; color: #1f2937; }
+  .summary-table td:last-child { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+  @media print { body { padding: 8px; } }
+</style>
+</head>
+<body>
+  <table>
+    <thead>
+      <tr class="bar">
+        <th colspan="10">Data Log: ${esc(periodLabel)}</th>
+      </tr>
+      <tr class="colhead">
+        <th style="width:6%">S.No.</th>
+        <th style="width:13%">Battery Used % (Range)</th>
+        <th style="width:11%">Battery Used % (Percentage)</th>
+        <th style="width:9%">Distance (km)</th>
+        <th style="width:10%">Odometer (km)</th>
+        <th style="width:9%">Avg km/%</th>
+        <th style="width:9%">Units Used</th>
+        <th style="width:11%">Petrol Saved (₹)</th>
+        <th style="width:11%">Electricity Cost (₹)</th>
+        <th style="width:11%">Net Savings (₹)</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${entries || '<tr><td colspan="10" style="text-align:center;color:#6b7280">No records for this period.</td></tr>'}
+      <tr class="avg-row">
+        <td colspan="5"></td>
+        <td class="num">${overallAvgKmPct}</td>
+        <td colspan="4"></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <table class="summary-table">
+    <thead>
+      <tr class="bar">
+        <th colspan="2">Summary Statistics</th>
+      </tr>
+      <tr class="colhead">
+        <th>Metric</th>
+        <th style="text-align:right">Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Total Distance Covered So Far</td>
+        <td>${totalDistSoFar} km</td>
+      </tr>
+      <tr>
+        <td>Total Distance Covered ${thisPeriodName}</td>
+        <td>${totalDistPeriod} km</td>
+      </tr>
+      <tr>
+        <td>Total Net Savings So Far (₹)</td>
+        <td>₹ ${totalNetSoFar}</td>
+      </tr>
+      <tr>
+        <td>Total Net Savings ${thisPeriodName} (₹)</td>
+        <td>₹ ${totalNetPeriod}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 150));<\/script>
+</body>
+</html>`);
   w.document.close();
 }
 $('makePdf').onclick = () => buildStatsPdf('month');

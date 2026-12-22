@@ -1,4 +1,4 @@
-const C = 'ridelog-v8-5-4';
+const C = 'ridelog-v8-5-5';
 const F = ['./', './index.html', './app.js', './firebase-sync.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
