@@ -560,7 +560,7 @@ function renderRides() {
 }
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function csvCell(vItem) { return `"${String(vItem ?? '').replace(/"/g, '""')}"`; }
+function csvCell(vItem) { return '"' + String(vItem == null ? '' : vItem).split('"').join('""') + '"'; }
 
 window.editRide = id => {
   const r = v().rides.find(x => x.id === id); if (!r) return;
