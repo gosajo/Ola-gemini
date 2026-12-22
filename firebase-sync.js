@@ -25,10 +25,30 @@ const firebaseConfig = {
 };
 
 const DB_KEY = "ridelog_v2";
+const META_KEY = "ridelog_sync_meta_v1";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestore = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
+
+function readMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(META_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMeta(patch) {
+  try {
+    const next = { ...readMeta(), ...patch };
+    localStorage.setItem(META_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent("ridelog:dirty-change", { detail: next }));
+    return next;
+  } catch {
+    return {};
+  }
+}
 
 function getLocalDb() {
   try {
@@ -62,9 +82,35 @@ function formatErr(err) {
   return err.code ? `${err.code}: ${err.message}` : (err.message || String(err));
 }
 
+function stampPayload(data, rev) {
+  return {
+    ...data,
+    __meta: {
+      rev,
+      updatedAt: new Date().toISOString()
+    }
+  };
+}
+
 window.RideLogCloud = {
   getUser() {
     return auth.currentUser;
+  },
+  isDirty() {
+    return Boolean(readMeta().dirty);
+  },
+  markDirty(reason = "edit") {
+    const meta = readMeta();
+    const rev = (Number(meta.rev) || 0) + 1;
+    writeMeta({ dirty: true, rev, lastDirtyReason: reason, lastDirtyAt: new Date().toISOString() });
+  },
+  clearDirty(syncedAt) {
+    const meta = readMeta();
+    writeMeta({
+      dirty: false,
+      syncedRev: Number(meta.rev) || 0,
+      lastSyncedAt: syncedAt || new Date().toISOString()
+    });
   },
   async signIn(email, password) {
     setSyncStatus("Signing in...");
@@ -85,85 +131,105 @@ window.RideLogCloud = {
     return res;
   },
   async logout() {
+    const meta = readMeta();
+    if (meta.dirty && auth.currentUser) {
+      await this.pushState();
+    }
     await signOut(auth);
-    setSyncStatus("Signed out (using local browser storage)");
+    setSyncStatus("Signed out (local progress kept on this device)");
   },
-  async pullState() {
+  async pullState(options = {}) {
+    const { force = false } = options;
     const user = auth.currentUser;
     if (!user) return null;
-    setSyncStatus("Pulling cloud data...");
+
+    const localData = window.db || getLocalDb();
+    const meta = readMeta();
+
+    setSyncStatus("Checking cloud state...");
     try {
       const snap = await getDoc(doc(firestore, "users", user.uid, "state", "main"));
       if (!snap.exists()) {
-        const current = window.db || getLocalDb();
-        if (!current) {
-          setSyncStatus("Connected — no local ride data yet. Log a ride or tap Sync Now.");
+        if (!localData) {
+          setSyncStatus("Connected — no local or cloud data yet.");
           return null;
         }
-        setSyncStatus("Connected — no cloud data yet, pushing local data...");
-        await this.pushState(current);
-        return null;
+        setSyncStatus("Connected — uploading local progress...");
+        await this.pushState(localData);
+        return localData;
       }
-      const remotePayload = snap.data().payload;
-      if (remotePayload) {
-        window.db = remotePayload;
-        saveLocalDb(remotePayload);
+
+      const remotePayload = snap.data()?.payload;
+      const remoteRev = Number(remotePayload?.__meta?.rev || snap.data()?.rev || 0);
+      const localRev = Number(localData?.__meta?.rev || meta.rev || 0);
+
+      if (!force && meta.dirty && localRev >= remoteRev && localData) {
+        setSyncStatus("Unsaved local edits kept — tap Sync Now to upload.");
+        return localData;
+      }
+
+      if (remotePayload && (!localData || remoteRev >= localRev || force)) {
+        const cleanRemote = { ...remotePayload };
+        window.db = cleanRemote;
+        saveLocalDb(cleanRemote);
+        writeMeta({ dirty: false, rev: remoteRev, syncedRev: remoteRev, lastSyncedAt: snap.data()?.updatedAt || new Date().toISOString() });
         refreshAppUi();
+        setSyncStatus("Synced with cloud (" + user.email + ")");
+        return cleanRemote;
       }
-      setSyncStatus("Synced with cloud (" + user.email + ")");
-      return remotePayload;
+
+      if (localData && localRev > remoteRev) {
+        setSyncStatus("Local progress is newer — tap Sync Now to push.");
+        return localData;
+      }
+
+      setSyncStatus("Up to date with cloud (" + user.email + ")");
+      return remotePayload || localData;
     } catch (err) {
       setSyncStatus("Pull failed — " + formatErr(err));
       return null;
     }
   },
   async pushState(payload) {
-    const data = payload || window.db || getLocalDb();
-    if (!data) {
-      setSyncStatus("Nothing to push yet — save a ride or profile change first.");
+    const base = payload || window.db || getLocalDb();
+    if (!base) {
+      setSyncStatus("Nothing to sync yet.");
       return false;
     }
-    window.db = data;
-    saveLocalDb(data);
+    const meta = readMeta();
+    const nextRev = Math.max(Number(base?.__meta?.rev || 0), Number(meta.rev || 0)) + 1;
+    const stamped = stampPayload(base, nextRev);
+
+    window.db = stamped;
+    saveLocalDb(stamped);
+
     const user = auth.currentUser;
     if (!user) {
-      setSyncStatus("Saved locally (sign in to sync across devices)");
-      return false;
+      writeMeta({ dirty: false, rev: nextRev, syncedRev: nextRev, lastSavedLocalAt: new Date().toISOString() });
+      setSyncStatus("Saved locally (sign in to sync to cloud)");
+      return true;
     }
+
     setSyncStatus("Syncing to cloud...");
     try {
+      const updatedAt = new Date().toISOString();
       await setDoc(
         doc(firestore, "users", user.uid, "state", "main"),
-        { payload: data, updatedAt: new Date().toISOString() },
+        { payload: stamped, rev: nextRev, updatedAt },
         { merge: true }
       );
+      writeMeta({ dirty: false, rev: nextRev, syncedRev: nextRev, lastSyncedAt: updatedAt });
       setSyncStatus("Synced at " + new Date().toLocaleTimeString());
       return true;
     } catch (err) {
-      setSyncStatus("Push failed — " + formatErr(err));
+      writeMeta({ dirty: true, rev: nextRev, lastError: formatErr(err) });
+      setSyncStatus("Sync failed (local progress preserved) — " + formatErr(err));
       return false;
     }
   }
 };
 
-const origSetItem = localStorage.setItem.bind(localStorage);
-let syncTimer = null;
-localStorage.setItem = function(key, value) {
-  origSetItem(key, value);
-  if ((key === DB_KEY || key === "ridelog_db") && auth.currentUser) {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      try {
-        const parsed = JSON.parse(value);
-        window.db = parsed;
-        window.RideLogCloud.pushState(parsed);
-      } catch (err) {
-        setSyncStatus("Auto-sync error — " + formatErr(err));
-      }
-    }, 600);
-  }
-};
-
+// Manual-only cloud sync: localStorage writes NEVER trigger background Firestore pushes.
 onAuthStateChanged(auth, async (user) => {
   const signedOutBox = document.getElementById("cloudSignedOutBox");
   const signedInBox = document.getElementById("cloudSignedInBox");
@@ -178,26 +244,29 @@ onAuthStateChanged(auth, async (user) => {
     if (signedOutBox) signedOutBox.classList.remove("hidden");
     if (signedInBox) signedInBox.classList.add("hidden");
     if (emailLabel) emailLabel.textContent = "";
-    setSyncStatus("Not signed in — entries stay on this device until you sign in");
+    setSyncStatus("Manual sync only — tap Sync Now when signed in");
   }
 });
 
-
-document.addEventListener('DOMContentLoaded', () => {
-  const getVal = id => document.getElementById(id)?.value?.trim() || '';
-  document.getElementById('cloudLoginBtn')?.addEventListener('click', () => {
-    window.RideLogCloud.signIn(getVal('cloudEmail'), getVal('cloudPassword'));
+document.addEventListener("DOMContentLoaded", () => {
+  const getVal = id => document.getElementById(id)?.value?.trim() || "";
+  document.getElementById("cloudLoginBtn")?.addEventListener("click", () => {
+    window.RideLogCloud.signIn(getVal("cloudEmail"), getVal("cloudPassword"));
   });
-  document.getElementById('cloudSignUpBtn')?.addEventListener('click', () => {
-    window.RideLogCloud.signUp(getVal('cloudEmail'), getVal('cloudPassword'));
+  document.getElementById("cloudSignUpBtn")?.addEventListener("click", () => {
+    window.RideLogCloud.signUp(getVal("cloudEmail"), getVal("cloudPassword"));
   });
-  document.getElementById('cloudGoogleBtn')?.addEventListener('click', () => {
+  document.getElementById("cloudGoogleBtn")?.addEventListener("click", () => {
     window.RideLogCloud.signInGoogle();
   });
-  document.getElementById('cloudSyncNowBtn')?.addEventListener('click', () => {
+  document.getElementById("cloudSyncNowBtn")?.addEventListener("click", () => {
     window.RideLogCloud.pushState();
   });
-  document.getElementById('cloudLogoutBtn')?.addEventListener('click', () => {
+  document.getElementById("cloudLogoutBtn")?.addEventListener("click", async () => {
+    if (typeof window.requestExitGuard === "function") {
+      const ok = await window.requestExitGuard("logout");
+      if (!ok) return;
+    }
     window.RideLogCloud.logout();
   });
 });

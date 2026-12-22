@@ -1,982 +1,954 @@
-const $=id=>document.getElementById(id), KEY='ridelog_v2';
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const blankVehicle=(name,reg='')=>({id:uid(),name,reg,petrolRate:105,electricRate:8.5,petrolMileage:40,batteryCapacity:/punch/i.test(name)?40:4,maxRange:/punch/i.test(name)?450:180,chargeEfficiency:90,rides:[],services:[]});
-let db=JSON.parse(localStorage.getItem(KEY)||'null');
-if(!db)db={profileName:'Gowtham',vehicles:[blankVehicle('Ola S1 X')],selected:null,theme:'light'};
-if(!db.profileName)db.profileName='Gowtham';
-if(!db.vehicles?.length)db.vehicles=[blankVehicle('Ola S1 X')];
-db.vehicles.forEach(x=>{if(/punch/i.test(x.name)){if(!x.batteryCapacity||x.batteryCapacity===4)x.batteryCapacity=40;if(!x.maxRange||x.maxRange===180)x.maxRange=450}else{if(!x.maxRange)x.maxRange=180}});
-if(!db.selected||!db.vehicles.some(v=>v.id===db.selected))db.selected=db.vehicles[0].id;
-let v=()=>db.vehicles.find(x=>x.id===db.selected);
-window.db=db;
-const persist=()=>{window.db=db;localStorage.setItem(KEY,JSON.stringify(db))};
-window.applyCloudDb=nextDb=>{if(!nextDb||!Array.isArray(nextDb.vehicles))return;db=nextDb;if(!db.profileName)db.profileName='Gowtham';window.db=db;if(!db.selected||!db.vehicles.some(x=>x.id===db.selected))db.selected=db.vehicles[0]?.id||null;initChargeDate();renderAll()};
-const fmt=n=>'₹'+(Number(n)||0).toFixed(2), val=id=>Number($(id).value||0);
-const estimatedEnergy=(from,to)=>{let drop=Math.max(0,Number(from)-Number(to));let capacity=Number(v().batteryCapacity)||4;let efficiency=Math.min(100,Math.max(1,Number(v().chargeEfficiency)||90));return (drop/100*capacity)/(efficiency/100)};
-const currentOdo=()=>v().rides.length?Math.max(...v().rides.map(r=>Number(r.odo)||0)):0;
-const sorted=()=>[...v().rides].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.odo)-Number(b.odo));
-const kmRide=(r,i)=>{const s=sorted();return Math.max(0,(Number(r.odo)||0)-(i>0?(Number(s[i-1].odo)||0):0));};
+const $ = id => document.getElementById(id);
+const KEY = 'ridelog_v2';
+const SNAP_KEY = 'ridelog_last_clean_snapshot_v1';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+const blankVehicle = (name, reg = '', baseOdo = 0) => ({
+  id: uid(),
+  name,
+  reg,
+  baseOdo: Math.max(0, Number(baseOdo) || 0),
+  petrolRate: 105,
+  electricRate: 8.5,
+  petrolMileage: 40,
+  batteryCapacity: /punch/i.test(name) ? 40 : 4,
+  maxRange: /punch/i.test(name) ? 450 : 180,
+  chargeEfficiency: 90,
+  rides: [],
+  services: []
+});
+
+let db = JSON.parse(localStorage.getItem(KEY) || 'null');
+if (!db) db = { profileName: 'Gowtham', mobile: '', vehicles: [blankVehicle('Ola S1 X')], selected: null, theme: 'light' };
+if (!db.profileName) db.profileName = 'Gowtham';
+if (!db.vehicles?.length) db.vehicles = [blankVehicle('Ola S1 X')];
+db.vehicles.forEach(x => {
+  x.baseOdo = Math.max(0, Number(x.baseOdo) || 0);
+  if (!Array.isArray(x.services)) x.services = [];
+  if (!Array.isArray(x.rides)) x.rides = [];
+  if (/punch/i.test(x.name)) {
+    if (!x.batteryCapacity || x.batteryCapacity === 4) x.batteryCapacity = 40;
+    if (!x.maxRange || x.maxRange === 180) x.maxRange = 450;
+  } else if (!x.maxRange) x.maxRange = 180;
+});
+if (!db.selected || !db.vehicles.some(vItem => vItem.id === db.selected)) db.selected = db.vehicles[0].id;
+
+let v = () => db.vehicles.find(x => x.id === db.selected) || db.vehicles[0];
+window.db = db;
+
+function captureCleanSnapshot() {
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify(db)); } catch {}
+}
+if (!localStorage.getItem(SNAP_KEY)) captureCleanSnapshot();
+
+function updateSyncBadges() {
+  const dirty = Boolean(window.RideLogCloud?.isDirty?.());
+  ['homeSyncBadge', 'profileSyncBadge'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = dirty ? 'Unsaved edits' : 'Synced';
+    el.classList.toggle('clean', !dirty);
+  });
+}
+window.addEventListener('ridelog:dirty-change', updateSyncBadges);
+
+const persist = (markUnsaved = true) => {
+  window.db = db;
+  localStorage.setItem(KEY, JSON.stringify(db));
+  if (markUnsaved && window.RideLogCloud?.markDirty) window.RideLogCloud.markDirty('local-update');
+  updateSyncBadges();
+};
+
+window.applyCloudDb = nextDb => {
+  if (!nextDb || !Array.isArray(nextDb.vehicles)) return;
+  db = nextDb;
+  if (!db.profileName) db.profileName = 'Gowtham';
+  window.db = db;
+  if (!db.selected || !db.vehicles.some(x => x.id === db.selected)) db.selected = db.vehicles[0]?.id || null;
+  captureCleanSnapshot();
+  initChargeDate();
+  renderAll();
+};
+
+const fmt = n => '₹' + (Number(n) || 0).toFixed(2);
+const val = id => Number($(id)?.value || 0);
+const estimatedEnergy = (from, to) => {
+  const drop = Math.max(0, Number(from) - Number(to));
+  const capacity = Number(v().batteryCapacity) || 4;
+  const efficiency = Math.min(100, Math.max(1, Number(v().chargeEfficiency) || 90));
+  return (drop / 100 * capacity) / (efficiency / 100);
+};
+const currentOdo = () => {
+  const base = Number(v().baseOdo) || 0;
+  const maxRide = v().rides.length ? Math.max(...v().rides.map(r => Number(r.odo) || 0)) : 0;
+  return Math.max(base, maxRide);
+};
+const sorted = () => [...v().rides].sort((a, b) => a.date.localeCompare(b.date) || Number(a.odo) - Number(b.odo));
+const kmRide = (r, i) => {
+  const s = sorted();
+  const prev = i > 0 ? (Number(s[i - 1].odo) || 0) : (Number(v().baseOdo) || 0);
+  return Math.max(0, (Number(r.odo) || 0) - prev);
+};
 
 let selectedRideIds = new Set();
 
-function showTab(t){
-  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==t));
-  document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===t));
-  if(t==='stats')renderStats();
-  if(t==='service')renderServices();
-  if(t==='profile')renderProfile();
-  if(t==='rides')renderRides();
-  window.scrollTo(0,0);
+function showTab(t) {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('hidden', x.id !== t));
+  document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x.dataset.tab === t));
+  if (t === 'stats') renderStats();
+  if (t === 'service') renderServices();
+  if (t === 'profile') renderProfile();
+  if (t === 'rides') renderRides();
+  window.scrollTo(0, 0);
 }
-window.showTab=showTab;
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+window.showTab = showTab;
+document.querySelectorAll('[data-tab]').forEach(b => (b.onclick = () => showTab(b.dataset.tab)));
 
-$('themeToggle').onclick=()=>{db.theme=db.theme==='dark'?'light':'dark';applyTheme();persist()};
-function applyTheme(){
-  document.documentElement.dataset.theme=db.theme||'light';
-  $('themeToggle').textContent=db.theme==='dark'?'☀':'☾';
+$('themeToggle').onclick = () => {
+  db.theme = db.theme === 'dark' ? 'light' : 'dark';
+  applyTheme();
+  persist(true);
+};
+function applyTheme() {
+  document.documentElement.dataset.theme = db.theme || 'light';
+  $('themeToggle').textContent = db.theme === 'dark' ? '☀' : '☾';
 }
 
+let pendingExitAction = null;
+function openExitDialog(action) {
+  pendingExitAction = action;
+  $('exitStepPrimary').classList.remove('hidden');
+  $('exitStepConfirm').classList.add('hidden');
+  $('unsavedExitModal').classList.remove('hidden');
+}
+function closeExitDialog() {
+  $('unsavedExitModal').classList.add('hidden');
+  pendingExitAction = null;
+}
+
+window.requestExitGuard = async function(reason = 'exit') {
+  if (!window.RideLogCloud?.isDirty?.()) return true;
+  return new Promise(resolve => {
+    openExitDialog({ reason, resolve });
+  });
+};
+
+$('exitCancelBtn').onclick = () => {
+  const act = pendingExitAction;
+  closeExitDialog();
+  act?.resolve?.(false);
+};
+$('exitDiscardBtn').onclick = () => {
+  $('exitStepPrimary').classList.add('hidden');
+  $('exitStepConfirm').classList.remove('hidden');
+};
+$('confirmDiscardNo').onclick = () => {
+  $('exitStepConfirm').classList.add('hidden');
+  $('exitStepPrimary').classList.remove('hidden');
+};
+$('confirmDiscardYes').onclick = () => {
+  const act = pendingExitAction;
+  try {
+    const snap = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
+    if (snap && Array.isArray(snap.vehicles)) {
+      db = snap;
+      window.db = db;
+      localStorage.setItem(KEY, JSON.stringify(db));
+      window.RideLogCloud?.clearDirty?.();
+      renderAll();
+    }
+  } catch {}
+  closeExitDialog();
+  act?.resolve?.(true);
+};
+$('exitSaveBtn').onclick = async () => {
+  const act = pendingExitAction;
+  const ok = await (window.RideLogCloud?.pushState?.() ?? Promise.resolve(true));
+  if (ok) captureCleanSnapshot();
+  closeExitDialog();
+  act?.resolve?.(true);
+};
+
+window.addEventListener('beforeunload', e => {
+  if (window.RideLogCloud?.isDirty?.()) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 
 window.openVehiclePicker = () => {
-  let list = $('vehiclePickerList');
-  if(!list) return;
+  const list = $('vehiclePickerList');
+  if (!list) return;
   list.innerHTML = db.vehicles.map(vItem => {
-    let active = vItem.id === db.selected;
-    return `<button type="button" class="btn" style="width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;${active?'background:var(--accent2);border-color:var(--accent);font-weight:800;':''}" onclick="selectVehicleModal('${vItem.id}')">
+    const active = vItem.id === db.selected;
+    return `<button type="button" class="btn" style="width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:14px;${active ? 'background:var(--accent2);border-color:var(--accent);font-weight:800;' : ''}" onclick="selectVehicleModal('${vItem.id}')">
       <div>
         <div style="font-weight:700;font-size:15px;color:var(--ink);">${esc(vItem.name)}</div>
-        <div style="font-size:12px;color:var(--muted);">${esc(vItem.reg||'No registration')} · ${vItem.rides.length} rides</div>
+        <div style="font-size:12px;color:var(--muted);">${esc(vItem.reg || 'No registration')} · Odo ${Math.round(Number(vItem.baseOdo) || 0).toLocaleString()} base</div>
       </div>
-      ${active ? '<span style="color:var(--accent);font-weight:800;">✓ Active</span>' : ''}
+      ${active ? '<span style="color:var(--accent-strong);font-weight:800;">✓ Active</span>' : ''}
     </button>`;
   }).join('');
   $('vehiclePickerModal').classList.remove('hidden');
 };
-
-window.closeVehiclePicker = () => {
-  $('vehiclePickerModal').classList.add('hidden');
-};
-
-window.selectVehicleModal = (id) => {
+window.closeVehiclePicker = () => $('vehiclePickerModal').classList.add('hidden');
+window.selectVehicleModal = id => {
   db.selected = id;
   selectedRideIds.clear();
-  persist();
+  persist(true);
   renderAll();
   closeVehiclePicker();
 };
-
 $('vehicleSwitch').onclick = () => window.openVehiclePicker();
 
+window.openOdoOverrideModal = () => {
+  $('baseOdoModalInput').value = Math.round(currentOdo());
+  $('odoOverrideModal').classList.remove('hidden');
+};
+window.closeOdoOverrideModal = () => $('odoOverrideModal').classList.add('hidden');
+window.saveBaseOdoFromModal = () => {
+  const next = Math.max(0, Math.round(Number($('baseOdoModalInput').value) || 0));
+  v().baseOdo = next;
+  persist(true);
+  closeOdoOverrideModal();
+  configureOdoSlider(next, true);
+  renderHome();
+  renderServices();
+};
 
-function latestRide(){return [...v().rides].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0))[0]}
-
-function getRideCost(r){
-  let energy=Number(r.energy)||0;
-  if(r.chargeSource==='Home Solar'||r.chargeSource==='Office / Free') return 0;
-  let rate=Number(r.electricRate)||Number(v().electricRate)||0;
-  return energy*rate;
+function latestRide() {
+  return [...v().rides].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.odo) || 0) - (Number(a.odo) || 0))[0];
+}
+function getRideCost(r) {
+  const energy = Number(r.energy) || 0;
+  if (r.chargeSource === 'Home Solar' || r.chargeSource === 'Office / Free') return 0;
+  const rate = Number(r.electricRate) || Number(v().electricRate) || 0;
+  return energy * rate;
+}
+function formatReadableDate(iso) {
+  if (!iso) return '—';
+  const parts = String(iso).split('-').map(Number);
+  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+    return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  return iso;
 }
 
-function requestNotificationPermission(){
-  if(!('Notification' in window)){alert('Browser does not support notifications.');return}
-  Notification.requestPermission().then(p=>{
-    if(p==='granted') {
-      alert('Smart Push Notifications Enabled! 🔔');
-      triggerNotifications();
-    } else alert('Permission not granted.');
+function requestNotificationPermission() {
+  if (!('Notification' in window)) { alert('Browser does not support notifications.'); return; }
+  Notification.requestPermission().then(p => {
+    if (p === 'granted') { alert('Smart Push Notifications Enabled! 🔔'); triggerNotifications(); }
+    else alert('Permission not granted.');
   });
 }
 window.requestNotificationPermission = requestNotificationPermission;
 
 const sentAlertKeys = new Set();
-function triggerNotifications(){
-  let odo=currentOdo(), now=new Date().toISOString().slice(0,10);
-  let dueServices=v().services.filter(s=>(s.atOdo&&odo>=s.atOdo)||(s.dueDate&&s.dueDate<=now));
-  let last=latestRide();
-  let lowBattery = last && Number(last.bTo) <= 20;
+function isServiceDue(s, odo, now) {
+  const kmHit = s.atOdo && odo >= Number(s.atOdo);
+  const dateHit = s.dueDate && s.dueDate <= now;
+  return Boolean(kmHit || dateHit);
+}
 
-  let alerts=[];
-  if(lowBattery) alerts.push({key:`bat-${last.id}-${Number(last.bTo)}`, msg:`⚠️ Battery low (${last.bTo}%). Time to charge your vehicle!`});
-  dueServices.forEach(s=>alerts.push({key:`srv-${s.id}-${s.atOdo||''}-${s.dueDate||''}`, msg:`🔧 Service due: ${s.name} (${s.atOdo?'At '+s.atOdo+' km':''} ${s.dueDate?'by '+s.dueDate:''})`}));
+function triggerNotifications() {
+  const odo = currentOdo();
+  const now = new Date().toISOString().slice(0, 10);
+  const reminders = v().services.filter(s => s.kind === 'reminder' || s.atOdo || s.dueDate);
+  const dueServices = reminders.filter(s => isServiceDue(s, odo, now));
+  const last = latestRide();
+  const lowBattery = last && Number(last.bTo) <= 20;
 
-  let listEl = $('smartNotificationsList');
-  if(alerts.length) {
-    listEl.innerHTML = alerts.map(a=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)">${esc(a.msg)}</div>`).join('');
-    if('Notification' in window && Notification.permission === 'granted'){
-      alerts.forEach(a=>{
-        if(sentAlertKeys.has(a.key))return;
+  const alerts = [];
+  if (lowBattery) alerts.push({ key: `bat-${last.id}-${Number(last.bTo)}`, msg: `⚠️ Battery low (${last.bTo}%). Time to charge!` });
+  dueServices.forEach(s => {
+    const label = s.category || s.name;
+    alerts.push({
+      key: `srv-${s.id}-${s.atOdo || ''}-${s.dueDate || ''}`,
+      msg: `⏰ Due: ${label} (${s.dueDate ? 'by ' + s.dueDate : ''}${s.atOdo ? ' · ' + Number(s.atOdo).toLocaleString() + ' km' : ''})`
+    });
+  });
+
+  const listEl = $('smartNotificationsList');
+  if (alerts.length) {
+    listEl.innerHTML = alerts.map(a => `<div style="padding:6px 0;border-bottom:1px solid var(--line)">${esc(a.msg)}</div>`).join('');
+    if ('Notification' in window && Notification.permission === 'granted') {
+      alerts.forEach(a => {
+        if (sentAlertKeys.has(a.key)) return;
         sentAlertKeys.add(a.key);
-        try { new Notification('RideLog Alert ⚡', { body: a.msg, icon: 'icon.svg' }); } catch(e){}
+        try { new Notification('RideLog Alert ⚡', { body: a.msg, icon: 'icon.svg' }); } catch {}
       });
     }
   } else {
-    listEl.innerHTML = 'All clear! Battery level and service schedules are up to date. 👍';
+    listEl.innerHTML = 'All clear! Battery level and maintenance reminders are on track. 👍';
   }
 }
 
-function formatReadableDate(iso){
-  if(!iso) return '—';
-  let parts = String(iso).split('-').map(Number);
-  if(parts.length === 3 && parts[0] && parts[1] && parts[2]){
-    let d = new Date(parts[0], parts[1]-1, parts[2]);
-    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  }
-  return iso;
-}
+function renderHome() {
+  const nameStr = (db.profileName || 'Gowtham').trim() || 'Gowtham';
+  if ($('homeProfileName')) $('homeProfileName').textContent = nameStr;
+  if ($('headerGreeting')) $('headerGreeting').textContent = 'Welcome ' + nameStr;
+  updateSyncBadges();
 
-function renderHome(){
-  let nameStr = (db.profileName||'Gowtham').trim()||'Gowtham'; if($('homeProfileName'))$('homeProfileName').textContent=nameStr; if($('headerGreeting'))$('headerGreeting').textContent='Welcome '+nameStr;
-  let rides=sorted(),last=latestRide(),odo=currentOdo(),dist=0,units=0,cost=0;
-  rides.forEach((r,i)=>{
-    let d=kmRide(r,i),energy=Number(r.energy)||0;
-    dist+=Math.max(0,Number(d)||0);
-    units+=energy;
-    cost+=getRideCost(r);
-  });
-  let avg=units?dist/units:0;
-  let lastIndex=last?rides.findIndex(r=>r.id===last.id):-1;
-  let lastDist=last&&lastIndex>=0?Math.max(0,kmRide(last,lastIndex)):0;
-  let bFrom=last?Math.max(0,Math.min(100,Math.round(Number(last.bFrom)||0))):0;
-  let battery=last?Math.max(0,Math.min(100,Math.round(Number(last.bTo)||0))):0;
-  let used=last?Math.max(0,Math.min(100-battery,bFrom-battery)):0;
-  let total=battery+used;
+  const rides = sorted(), last = latestRide(), odo = currentOdo();
+  let dist = 0, units = 0, cost = 0;
+  rides.forEach((r, i) => { dist += kmRide(r, i); units += Number(r.energy) || 0; cost += getRideCost(r); });
+  const avg = units ? dist / units : 0;
+  const lastIndex = last ? rides.findIndex(r => r.id === last.id) : -1;
+  const lastDist = last && lastIndex >= 0 ? kmRide(last, lastIndex) : 0;
+  const bFrom = last ? Math.max(0, Math.min(100, Math.round(Number(last.bFrom) || 0))) : 0;
+  const battery = last ? Math.max(0, Math.min(100, Math.round(Number(last.bTo) || 0))) : 0;
+  const used = last ? Math.max(0, Math.min(100 - battery, bFrom - battery)) : 0;
 
-  $('batteryFromText').textContent=last?bFrom+'%':'—%';
-  $('batteryText').textContent=last?battery+'%':'—%';
-  $('batteryRing').style.setProperty('--charged',battery+'%');
-  $('batteryRing').style.setProperty('--total',total+'%');
-  $('lastChargeDate').textContent=last?formatReadableDate(last.date):'—';
-  $('homeOdo').textContent=odo?Math.round(odo).toLocaleString()+' km':'— km';
-  $('homeDistance').textContent=last?lastDist.toFixed(1)+' km':'— km';
-  $('homeEfficiency').textContent=avg?avg.toFixed(2)+' km/kWh':'— km/kWh';
-  $('homeCostKm').textContent=dist?fmt(cost/dist):'—';
-  $('homeUnits').textContent=last?(Number(last.energy)||0).toFixed(2)+' kWh':'— kWh';
-  $('homeCost').textContent=last?fmt(getRideCost(last)):'—';
-  $('rideCount').textContent=rides.length+' entries';
+  $('batteryFromText').textContent = last ? bFrom + '%' : '—%';
+  $('batteryText').textContent = last ? battery + '%' : '—%';
+  $('batteryRing').style.setProperty('--charged', battery + '%');
+  $('batteryRing').style.setProperty('--total', (battery + used) + '%');
+  $('lastChargeDate').textContent = last ? formatReadableDate(last.date) : '—';
+  $('homeChargeSource').textContent = last ? (last.chargeSource || 'Home Grid') : '—';
+  $('homeChargeDelta').textContent = last ? `${bFrom}% → ${battery}%` : '—';
+  $('homeLastEff').textContent = last && Number(last.energy) > 0 ? `${(lastDist / Number(last.energy)).toFixed(2)} km/kWh` : '—';
+  $('homeTripCategory').textContent = last ? (last.tag || 'City') : '—';
 
-  let due=v().services.filter(s=>s.atOdo&&odo>=s.atOdo||s.dueDate&&s.dueDate<=new Date().toISOString().slice(0,10));
-  $('nextService').textContent=due.length?due.map(s=>s.name+' · due').join(' | '):(v().services[0]?.name+' · '+(v().services[0]?.atOdo?Math.max(0,Math.round(v().services[0].atOdo-odo))+' km left':'date reminder'))||'No reminders set.';
+  $('homeOdo').textContent = odo ? Math.round(odo).toLocaleString() + ' km' : '— km';
+  $('homeDistance').textContent = last ? lastDist.toFixed(1) + ' km' : '— km';
+  $('homeEfficiency').textContent = avg ? avg.toFixed(2) + ' km/kWh' : '— km/kWh';
+  $('homeCostKm').textContent = dist ? fmt(cost / dist) : '—';
+  $('homeUnits').textContent = last ? (Number(last.energy) || 0).toFixed(2) + ' kWh' : '— kWh';
+  $('homeCost').textContent = last ? fmt(getRideCost(last)) : '—';
+  $('rideCount').textContent = rides.length + ' entries';
+
+  const now = new Date().toISOString().slice(0, 10);
+  const due = v().services.filter(s => isServiceDue(s, odo, now));
+  const upcoming = v().services.find(s => s.kind === 'reminder' || s.atOdo || s.dueDate);
+  $('nextService').textContent = due.length
+    ? due.map(s => (s.category || s.name) + ' · DUE').join(' | ')
+    : (upcoming ? `${upcoming.category || upcoming.name} · ${upcoming.dueDate ? upcoming.dueDate : ''}${upcoming.atOdo ? ' @ ' + Number(upcoming.atOdo).toLocaleString() + ' km' : ''}` : 'No reminders set.');
 
   triggerNotifications();
 }
 
-function previewCalc(){
-  let prev=Math.round(currentOdo()),now=Math.round(val('currentOdo')),distance=now-prev,energy=estimatedEnergy(val('batteryFrom'),val('batteryTo')),rate=val('electricRate');
-  let src=$('chargeSource').value;
-  let cRate=(src==='Home Solar'||src==='Office / Free')?0:rate;
-  let bFrom=Math.round(val('batteryFrom')),bTo=Math.round(val('batteryTo'));
-  $('energy').value=energy.toFixed(2);
-  $('batteryFromValue').textContent=String(bFrom);
-  $('batteryToValue').textContent=String(bTo);
-  $('currentOdoValue').textContent=now.toLocaleString();
-  $('calcDistance').textContent=distance>=0?distance+' km':'Check odometer';
-  $('calcEfficiency').textContent=energy>0&&distance>=0?(distance/energy).toFixed(2)+' km/kWh':'—';
-  $('calcCost').textContent=fmt(energy*cRate);
-  $('calcCostKm').textContent=distance>0?fmt(energy*cRate/distance):'—';
+function previewCalc() {
+  const prev = Math.round(currentOdo());
+  const now = Math.round(val('currentOdo'));
+  const distance = now - prev;
+  const energy = estimatedEnergy(val('batteryFrom'), val('batteryTo'));
+  const rate = val('electricRate');
+  const src = $('chargeSource').value;
+  const cRate = (src === 'Home Solar' || src === 'Office / Free') ? 0 : rate;
+  const bFrom = Math.round(val('batteryFrom'));
+  const bTo = Math.round(val('batteryTo'));
+  $('energy').value = energy.toFixed(2);
+  $('batteryFromValue').textContent = String(bFrom);
+  $('batteryToValue').textContent = String(bTo);
+  $('currentOdoValue').textContent = now.toLocaleString();
+  if ($('currentOdoInput') && document.activeElement !== $('currentOdoInput')) {
+    $('currentOdoInput').value = String(now);
+  }
+  $('calcDistance').textContent = distance >= 0 ? distance + ' km' : 'Check odometer';
+  $('calcEfficiency').textContent = energy > 0 && distance >= 0 ? (distance / energy).toFixed(2) + ' km/kWh' : '—';
+  $('calcCost').textContent = fmt(energy * cRate);
+  $('calcCostKm').textContent = distance > 0 ? fmt(energy * cRate / distance) : '—';
 }
-['currentOdo','batteryFrom','batteryTo','electricRate','chargeSource'].forEach(id=>$(id).addEventListener('input',previewCalc));
 
-window.stepVal=(id,delta,min,max)=>{
-  let el=$(id);
-  let next=Math.min(max,Math.max(min,Math.round(Number(el.value)||0)+delta));
-  el.value=next;
+['currentOdo', 'batteryFrom', 'batteryTo', 'electricRate', 'chargeSource'].forEach(id => $(id).addEventListener('input', previewCalc));
+
+$('currentOdoInput').addEventListener('input', () => {
+  const slider = $('currentOdo');
+  const raw = Math.max(0, Math.round(Number($('currentOdoInput').value) || 0));
+  if (raw > Number(slider.max)) slider.max = String(raw + 100);
+  slider.value = String(raw);
+  previewCalc();
+});
+
+window.stepVal = (id, delta, min, max) => {
+  const el = $(id);
+  el.value = String(Math.min(max, Math.max(min, Math.round(Number(el.value) || 0) + delta)));
+  previewCalc();
+};
+window.stepOdo = delta => {
+  const slider = $('currentOdo');
+  const min = Math.round(Number(slider.min) || 0);
+  const max = Math.round(Number(slider.max) || min);
+  slider.value = String(Math.min(max, Math.max(min, Math.round(Number(slider.value) || 0) + delta)));
   previewCalc();
 };
 
-window.stepOdo=delta=>{
-  let el=$('currentOdo');
-  let min=Math.round(Number(el.min)||0);
-  let max=Math.round(Number(el.max)||min);
-  let next=Math.min(max,Math.max(min,Math.round(Number(el.value)||0)+delta));
-  el.value=next;
-  previewCalc();
-};
-
-function configureOdoSlider(value=currentOdo(),editing=false){
-  let slider=$('currentOdo'),base=Math.round(currentOdo()),range=Math.round(Number(v().maxRange)||(/punch/i.test(v().name)?450:180));
-  let valNum=Math.round(Number(value)||0);
-  slider.min=editing?Math.max(0,valNum-range):base;
-  slider.max=Math.max(valNum+range,base+range,range);
-  slider.step='1';
-  slider.value=valNum;
-  $('odoRangeHint').textContent=`Slide from ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()}`;
+function configureOdoSlider(value = currentOdo(), editing = false) {
+  const slider = $('currentOdo');
+  const base = Math.round(currentOdo());
+  const range = Math.round(Number(v().maxRange) || (/punch/i.test(v().name) ? 450 : 180));
+  const valNum = Math.round(Number(value) || 0);
+  slider.min = editing ? Math.max(0, valNum - range) : base;
+  slider.max = Math.max(valNum + range, base + range, range);
+  slider.step = '1';
+  slider.value = String(valNum);
+  $('odoRangeHint').textContent = `Slide from ${Number(slider.min).toLocaleString()} to ${Number(slider.max).toLocaleString()}`;
   previewCalc();
 }
 
-const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function setChargeDate(iso){
-  let parts=String(iso||new Date().toISOString().slice(0,10)).split('-').map(Number),y=parts[0]||new Date().getFullYear(),m=parts[1]||1,d=parts[2]||1;
-  $('chargeYear').value=String(y);
-  $('chargeMonth').value=String(m);
+const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function setChargeDate(iso) {
+  const parts = String(iso || new Date().toISOString().slice(0, 10)).split('-').map(Number);
+  const y = parts[0] || new Date().getFullYear(), m = parts[1] || 1, d = parts[2] || 1;
+  $('chargeYear').value = String(y);
+  $('chargeMonth').value = String(m);
   populateChargeDays();
-  $('chargeDay').value=String(Math.min(d,new Date(y,m,0).getDate()));
+  $('chargeDay').value = String(Math.min(d, new Date(y, m, 0).getDate()));
   syncChargeDate();
 }
-
-function populateChargeDays(){
-  let y=Number($('chargeYear').value)||new Date().getFullYear(),m=Number($('chargeMonth').value)||1,max=new Date(y,m,0).getDate(),day=$('chargeDay').value||'1';
-  $('chargeDay').innerHTML=Array.from({length:max},(_,i)=>`<option value="${i+1}">${String(i+1).padStart(2,'0')}</option>`).join('');
-  $('chargeDay').value=String(Math.min(Number(day)||1,max));
+function populateChargeDays() {
+  const y = Number($('chargeYear').value) || new Date().getFullYear(), m = Number($('chargeMonth').value) || 1;
+  const max = new Date(y, m, 0).getDate(), day = $('chargeDay').value || '1';
+  $('chargeDay').innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}">${String(i + 1).padStart(2, '0')}</option>`).join('');
+  $('chargeDay').value = String(Math.min(Number(day) || 1, max));
 }
-
-function syncChargeDate(){
-  let y=Number($('chargeYear').value),m=Number($('chargeMonth').value),d=Number($('chargeDay').value);
-  if(y&&m&&d)$('chargeDate').value=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+function syncChargeDate() {
+  const y = Number($('chargeYear').value), m = Number($('chargeMonth').value), d = Number($('chargeDay').value);
+  if (y && m && d) $('chargeDate').value = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
-
-function initChargeDate(){
-  let now=new Date(),year=now.getFullYear(),years=new Set(Array.from({length:21},(_,i)=>year-15+i));
-  db.vehicles.flatMap(x=>x.rides||[]).forEach(r=>{let y=Number(String(r.date||'').slice(0,4));if(y>=1900)years.add(y)});
-  $('chargeYear').innerHTML=[...years].sort((a,b)=>a-b).map(y=>`<option value="${y}">${y}</option>`).join('');
-  $('chargeMonth').innerHTML=monthNames.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');
-  setChargeDate(`${year}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`);
-  if(!window.__rideLogDateBound){
-    $('chargeDay').onchange=syncChargeDate;
-    $('chargeMonth').onchange=()=>{populateChargeDays();syncChargeDate()};
-    $('chargeYear').onchange=()=>{populateChargeDays();syncChargeDate()};
-    window.__rideLogDateBound=true;
+function initChargeDate() {
+  const now = new Date(), year = now.getFullYear();
+  const years = new Set(Array.from({ length: 21 }, (_, i) => year - 15 + i));
+  db.vehicles.flatMap(x => x.rides || []).forEach(r => { const y = Number(String(r.date || '').slice(0, 4)); if (y >= 1900) years.add(y); });
+  $('chargeYear').innerHTML = [...years].sort((a, b) => a - b).map(y => `<option value="${y}">${y}</option>`).join('');
+  $('chargeMonth').innerHTML = monthNames.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  setChargeDate(`${year}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+  if (!window.__rideLogDateBound) {
+    $('chargeDay').onchange = syncChargeDate;
+    $('chargeMonth').onchange = () => { populateChargeDays(); syncChargeDate(); };
+    $('chargeYear').onchange = () => { populateChargeDays(); syncChargeDate(); };
+    window.__rideLogDateBound = true;
   }
 }
 
-$('rideForm').onsubmit=e=>{
+$('rideForm').onsubmit = e => {
   e.preventDefault();
-  let oldId=$('rideId').value,odo=Math.round(val('currentOdo')),previous=Math.round(currentOdo());
-  if(odo<previous&&!oldId){alert('Current odometer cannot be lower than the last saved odometer.');return}
-  let bFrom=Math.round(val('batteryFrom')),bTo=Math.round(val('batteryTo'));
-  let r={
-    id:oldId||uid(),
-    date:$('chargeDate').value,
-    bFrom,
-    bTo,
-    odo,
-    energy:estimatedEnergy(bFrom,bTo),
-    petrolRate:val('petrolRate'),
-    electricRate:val('electricRate'),
-    tag:$('rideTag').value,
-    chargeSource:$('chargeSource').value,
-    startLoc:$('rideStartLoc').value.trim(),
-    endLoc:$('rideEndLoc').value.trim(),
-    notes:$('rideNotes').value
+  const oldId = $('rideId').value;
+  const odo = Math.round(val('currentOdo'));
+  const previous = Math.round(currentOdo());
+  if (odo < previous && !oldId) { alert('Current odometer cannot be lower than the current odometer. Use "Set Starting / Base Odo" if switching.'); return; }
+  const bFrom = Math.round(val('batteryFrom')), bTo = Math.round(val('batteryTo'));
+  const r = {
+    id: oldId || uid(),
+    date: $('chargeDate').value,
+    bFrom, bTo, odo,
+    energy: estimatedEnergy(bFrom, bTo),
+    petrolRate: val('petrolRate'),
+    electricRate: val('electricRate'),
+    tag: $('rideTag').value,
+    chargeSource: $('chargeSource').value,
+    startLoc: $('rideStartLoc').value.trim(),
+    endLoc: $('rideEndLoc').value.trim(),
+    notes: $('rideNotes').value
   };
-  if(r.bFrom>100||r.bTo>100||r.bFrom<0||r.bTo<0||r.energy<0){alert('Check battery percentage and energy values.');return}
-  let ix=v().rides.findIndex(x=>x.id===r.id);
-  if(ix>=0)v().rides[ix]=r;else v().rides.push(r);
-  v().petrolRate=r.petrolRate;
-  v().electricRate=r.electricRate;
-  persist();
+  const ix = v().rides.findIndex(x => x.id === r.id);
+  if (ix >= 0) v().rides[ix] = r; else v().rides.push(r);
+  v().petrolRate = r.petrolRate;
+  v().electricRate = r.electricRate;
+  persist(true);
   resetRide();
   renderAll();
   showTab('home');
 };
 
-function resetRide(){
+function resetRide() {
   $('rideForm').reset();
-  $('rideId').value='';
-  $('rideFormTitle').textContent='Log ride / charge';
-  $('rideSave').textContent='Save Ride';
+  $('rideId').value = '';
+  $('rideFormTitle').textContent = 'Log ride / charge';
+  $('rideSave').textContent = 'Save Ride';
   $('rideCancel').classList.add('hidden');
-  setChargeDate(new Date().toISOString().slice(0,10));
-  $('petrolRate').value=v().petrolRate;
-  $('electricRate').value=v().electricRate;
-  $('rideTag').value='City';
-  $('chargeSource').value='Home Grid';
-  $('rideStartLoc').value='';
-  $('rideEndLoc').value='';
-  configureOdoSlider(currentOdo(),false);
+  setChargeDate(new Date().toISOString().slice(0, 10));
+  $('petrolRate').value = v().petrolRate;
+  $('electricRate').value = v().electricRate;
+  $('rideTag').value = 'City';
+  $('chargeSource').value = 'Home Grid';
+  configureOdoSlider(currentOdo(), false);
   previewCalc();
 }
-$('rideCancel').onclick=resetRide;
+$('rideCancel').onclick = resetRide;
 
-function editRates(){
-  let p=prompt('Petrol rate (₹/L)',v().petrolRate);if(p===null)return;
-  let e=prompt('Electricity rate (₹/kWh)',v().electricRate);if(e===null)return;
-  if(Number(p)<0||Number(e)<0||p===''||e===''){alert('Enter valid non-negative rates.');return}
-  v().petrolRate=Number(p);
-  v().electricRate=Number(e);
-  $('petrolRate').value=p;
-  $('electricRate').value=e;
-  persist();
+function editRates() {
+  const p = prompt('Petrol rate (₹/L)', v().petrolRate); if (p === null) return;
+  const el = prompt('Electricity rate (₹/kWh)', v().electricRate); if (el === null) return;
+  if (Number(p) < 0 || Number(el) < 0 || p === '' || el === '') { alert('Enter valid non-negative rates.'); return; }
+  v().petrolRate = Number(p);
+  v().electricRate = Number(el);
+  $('petrolRate').value = p;
+  $('electricRate').value = el;
+  persist(true);
   previewCalc();
 }
-window.editRates=editRates;
+window.editRates = editRates;
 
-function updateBulkControls(visibleRides){
-  let validIds = new Set(v().rides.map(r=>r.id));
-  selectedRideIds.forEach(id=>{if(!validIds.has(id))selectedRideIds.delete(id)});
-  let bar = $('rideBulkBar');
-  if(!v().rides.length){
-    bar.classList.add('hidden');
-    return;
-  }
+function updateBulkControls(visibleRides) {
+  const validIds = new Set(v().rides.map(r => r.id));
+  selectedRideIds.forEach(id => { if (!validIds.has(id)) selectedRideIds.delete(id); });
+  const bar = $('rideBulkBar');
+  if (!v().rides.length) { bar.classList.add('hidden'); return; }
   bar.classList.remove('hidden');
-  let selBtn = $('deleteSelectedRides');
+  const selBtn = $('deleteSelectedRides');
   selBtn.textContent = `Delete Selected (${selectedRideIds.size})`;
   selBtn.disabled = selectedRideIds.size === 0;
   selBtn.style.opacity = selectedRideIds.size === 0 ? '0.5' : '1';
-  let allBox = $('selectAllRides');
-  allBox.checked = visibleRides.length > 0 && visibleRides.every(r => selectedRideIds.has(r.id));
+  $('selectAllRides').checked = visibleRides.length > 0 && visibleRides.every(r => selectedRideIds.has(r.id));
 }
-
 window.toggleRideSelect = (id, checked) => {
-  if(checked) selectedRideIds.add(id);
-  else selectedRideIds.delete(id);
-  let q=$('rideSearch').value.toLowerCase();
-  let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+  if (checked) selectedRideIds.add(id); else selectedRideIds.delete(id);
+  const q = $('rideSearch').value.toLowerCase();
+  const visible = [...v().rides].filter(r => (r.date + ' ' + r.notes + ' ' + (r.tag || '') + ' ' + (r.chargeSource || '') + ' ' + (r.startLoc || '') + ' ' + (r.endLoc || '')).toLowerCase().includes(q));
   updateBulkControls(visible);
 };
-
 $('selectAllRides').onchange = e => {
-  let q=$('rideSearch').value.toLowerCase();
-  let visible=[...v().rides].filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
-  if(e.target.checked) visible.forEach(r => selectedRideIds.add(r.id));
-  else visible.forEach(r => selectedRideIds.delete(r.id));
+  const q = $('rideSearch').value.toLowerCase();
+  const visible = [...v().rides].filter(r => (r.date + ' ' + r.notes + ' ' + (r.tag || '') + ' ' + (r.chargeSource || '') + ' ' + (r.startLoc || '') + ' ' + (r.endLoc || '')).toLowerCase().includes(q));
+  if (e.target.checked) visible.forEach(r => selectedRideIds.add(r.id)); else visible.forEach(r => selectedRideIds.delete(r.id));
   renderRides();
 };
-
 window.deleteSelectedRides = () => {
-  if(!selectedRideIds.size) return;
-  if(confirm(`Delete ${selectedRideIds.size} selected ride record(s)?`)){
+  if (!selectedRideIds.size) return;
+  if (confirm(`Delete ${selectedRideIds.size} selected ride record(s)?`)) {
     v().rides = v().rides.filter(r => !selectedRideIds.has(r.id));
     selectedRideIds.clear();
-    persist();
+    persist(true);
     renderAll();
   }
 };
-
 window.deleteAllRides = () => {
-  if(!v().rides.length) return;
-  if(confirm(`Delete ALL ${v().rides.length} ride records for ${v().name}?`)){
+  if (!v().rides.length) return;
+  if (confirm(`Delete ALL ${v().rides.length} ride records for ${v().name}?`)) {
     v().rides = [];
     selectedRideIds.clear();
-    persist();
+    persist(true);
     renderAll();
   }
 };
 
-function renderRides(){
-  let q=$('rideSearch').value.toLowerCase(),chron=sorted(),rs=[...v().rides].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(Number(b.odo)||0)-(Number(a.odo)||0)).filter(r=>(r.date+' '+r.notes+' '+(r.tag||'')+' '+(r.chargeSource||'')+' '+(r.startLoc||'')+' '+(r.endLoc||'')).toLowerCase().includes(q));
+function renderRides() {
+  const q = $('rideSearch').value.toLowerCase(), chron = sorted();
+  const rs = [...v().rides]
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.odo) || 0) - (Number(a.odo) || 0))
+    .filter(r => (r.date + ' ' + r.notes + ' ' + (r.tag || '') + ' ' + (r.chargeSource || '') + ' ' + (r.startLoc || '') + ' ' + (r.endLoc || '')).toLowerCase().includes(q));
   updateBulkControls(rs);
-  $('rideHistory').innerHTML=rs.length?rs.map(r=>{
-    let ix=chron.findIndex(x=>x.id===r.id),d=ix>=0?Math.max(0,kmRide(r,ix)):0;
-    let cost=getRideCost(r);
-    let routeInfo=(r.startLoc||r.endLoc)? ` 📍 ${esc(r.startLoc||'Start')} → ${esc(r.endLoc||'End')}` : '';
-    let isChecked = selectedRideIds.has(r.id) ? 'checked' : '';
+  $('rideHistory').innerHTML = rs.length ? rs.map(r => {
+    const ix = chron.findIndex(x => x.id === r.id), d = ix >= 0 ? kmRide(r, ix) : 0;
+    const cost = getRideCost(r);
+    const routeInfo = (r.startLoc || r.endLoc) ? ` 📍 ${esc(r.startLoc || 'Start')} → ${esc(r.endLoc || 'End')}` : '';
+    const isChecked = selectedRideIds.has(r.id) ? 'checked' : '';
     return `<div class="entry">
       <div class="history-head">
         <div class="history-left">
-          <input type="checkbox" class="ride-check" aria-label="Select ride" ${isChecked} onchange="toggleRideSelect('${r.id}',this.checked)">
+          <input type="checkbox" class="ride-check" ${isChecked} onchange="toggleRideSelect('${r.id}',this.checked)">
           <div>
             <b>${esc(r.date)} · ${Math.round(d)} km</b>${routeInfo}
             <div style="margin-top:4px">
-              <span class="pill tag">${esc(r.tag||'City')}</span>
-              <span class="pill tag">${esc(r.chargeSource||'Home Grid')}</span>
+              <span class="pill tag">${esc(r.tag || 'City')}</span>
+              <span class="pill tag">${esc(r.chargeSource || 'Home Grid')}</span>
             </div>
           </div>
         </div>
         <div class="history-actions">
-          <button class="icon-action" title="Edit" aria-label="Edit" onclick="editRide('${r.id}')">✎</button>
-          <button class="icon-action del" title="Delete" aria-label="Delete" onclick="deleteRide('${r.id}')">🗑</button>
+          <button class="icon-action" title="Edit" onclick="editRide('${r.id}')">✎</button>
+          <button class="icon-action del" title="Delete" onclick="deleteRide('${r.id}')">🗑</button>
         </div>
       </div>
       <div class="history-detail">
-        <div class="muted">Battery ${Math.round(r.bFrom)}% → ${Math.round(r.bTo)}% · Odo ${Math.round(r.odo).toLocaleString()} km · ${Number(r.energy).toFixed(2)} kWh · ${(r.energy?d/r.energy:0).toFixed(2)} km/kWh · ${fmt(cost)}</div>
-        ${r.notes?`<div class="muted" style="margin-top:2px">${esc(r.notes)}</div>`:''}
+        <div class="muted">Battery ${Math.round(r.bFrom)}% → ${Math.round(r.bTo)}% · Odo ${Math.round(r.odo).toLocaleString()} km · ${Number(r.energy).toFixed(2)} kWh · ${(r.energy ? d / r.energy : 0).toFixed(2)} km/kWh · ${fmt(cost)}</div>
+        ${r.notes ? `<div class="muted" style="margin-top:2px">${esc(r.notes)}</div>` : ''}
       </div>
-    </div>`
-  }).join(''):'No matching rides.';
+    </div>`;
+  }).join('') : 'No matching rides.';
 }
 
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function csvCell(v){return `"${String(v??'').replace(/"/g,'""')}"`}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function csvCell(vItem) { return `"${String(vItem ?? '').replace(/"/g, '""')}"`; }
 
-window.editRide=id=>{
-  let r=v().rides.find(x=>x.id===id);if(!r)return;
-  $('rideId').value=r.id;
+window.editRide = id => {
+  const r = v().rides.find(x => x.id === id); if (!r) return;
+  $('rideId').value = r.id;
   setChargeDate(r.date);
-  $('batteryFrom').value=Math.round(Number(r.bFrom)||0);
-  $('batteryTo').value=Math.round(Number(r.bTo)||0);
-  configureOdoSlider(r.odo,true);
-  $('energy').value=r.energy;
-  $('petrolRate').value=r.petrolRate;
-  $('electricRate').value=r.electricRate;
-  $('rideTag').value=r.tag||'City';
-  $('chargeSource').value=r.chargeSource||'Home Grid';
-  $('rideStartLoc').value=r.startLoc||'';
-  $('rideEndLoc').value=r.endLoc||'';
-  $('rideNotes').value=r.notes||'';
-  $('rideFormTitle').textContent='Edit Ride Record';
-  $('rideSave').textContent='Save Changes';
+  $('batteryFrom').value = Math.round(Number(r.bFrom) || 0);
+  $('batteryTo').value = Math.round(Number(r.bTo) || 0);
+  configureOdoSlider(r.odo, true);
+  $('energy').value = r.energy;
+  $('petrolRate').value = r.petrolRate;
+  $('electricRate').value = r.electricRate;
+  $('rideTag').value = r.tag || 'City';
+  $('chargeSource').value = r.chargeSource || 'Home Grid';
+  $('rideStartLoc').value = r.startLoc || '';
+  $('rideEndLoc').value = r.endLoc || '';
+  $('rideNotes').value = r.notes || '';
+  $('rideFormTitle').textContent = 'Edit Ride Record';
+  $('rideSave').textContent = 'Save Changes';
   $('rideCancel').classList.remove('hidden');
   showTab('rides');
   previewCalc();
 };
 
-window.deleteRide=id=>{
-  if(confirm('Delete this ride record?')){
-    v().rides=v().rides.filter(x=>x.id!==id);
+window.deleteRide = id => {
+  if (confirm('Delete this ride record?')) {
+    v().rides = v().rides.filter(x => x.id !== id);
     selectedRideIds.delete(id);
-    persist();
+    persist(true);
     renderAll();
   }
 };
-$('rideSearch').oninput=renderRides;
+$('rideSearch').oninput = renderRides;
 
-$('serviceForm').onsubmit=e=>{
+function setServiceMode(mode) {
+  const isReminder = mode === 'reminder';
+  $('serviceMode').value = isReminder ? 'reminder' : 'expense';
+  $('modeExpenseBtn').classList.toggle('active', !isReminder);
+  $('modeReminderBtn').classList.toggle('active', isReminder);
+  $('expenseFields').classList.toggle('hidden', isReminder);
+  $('reminderFields').classList.toggle('hidden', !isReminder);
+  $('serviceSubmitBtn').textContent = isReminder ? 'Save Maintenance Reminder' : 'Save Maintenance Expense';
+  if (!$('serviceDate').value) $('serviceDate').value = new Date().toISOString().slice(0, 10);
+  if (!$('serviceTime').value) $('serviceTime').value = new Date().toTimeString().slice(0, 5);
+}
+window.setServiceMode = setServiceMode;
+
+$('serviceForm').onsubmit = e => {
   e.preventDefault();
-  let s={id:uid(),type:$('serviceType').value,name:$('serviceName').value,atOdo:val('serviceAtOdo'),everyKm:val('serviceEveryKm'),dueDate:$('serviceDueDate').value,everyDays:val('serviceEveryDays'),cost:val('serviceCost')};
-  if(!s.atOdo&&!s.dueDate&&!s.everyKm&&!s.everyDays&&!s.cost){alert('Set at least an odometer, date, or cost.');return}
-  v().services.push(s);
-  persist();
+  const mode = $('serviceMode').value;
+  if (mode === 'expense') {
+    const name = $('serviceExpenseName').value.trim();
+    const cost = Number($('serviceCost').value) || 0;
+    const date = $('serviceDate').value || new Date().toISOString().slice(0, 10);
+    const time = $('serviceTime').value || new Date().toTimeString().slice(0, 5);
+    if (!name) { alert('Enter an expense name (e.g. Tyre, Oil, Accessory).'); return; }
+    v().services.push({ id: uid(), kind: 'expense', name, category: name, date, time, cost });
+  } else {
+    const category = ($('reminderCategoryInput').value || '').trim() || 'Maintenance';
+    const note = ($('reminderNote').value || '').trim();
+    const dueDate = $('serviceDueDate').value || '';
+    const atOdo = Number($('serviceAtOdo').value) || 0;
+    const everyKm = Number($('serviceEveryKm').value) || 0;
+    const everyDays = Number($('serviceEveryDays').value) || 0;
+    if (!dueDate && !atOdo && !everyKm) { alert('Set a target date, target odometer, or repeat km.'); return; }
+    v().services.push({ id: uid(), kind: 'reminder', name: note ? `${category} — ${note}` : category, category, note, dueDate, atOdo, everyKm, everyDays, cost: 0 });
+  }
+  persist(true);
   $('serviceForm').reset();
+  setServiceMode(mode);
   renderServices();
   renderHome();
 };
 
+function renderServices() {
+  const odo = currentOdo(), now = new Date().toISOString().slice(0, 10);
+  const items = v().services || [];
+  const totalMaintCost = items.reduce((acc, s) => acc + (Number(s.cost) || 0), 0);
+  const rides = sorted();
+  let dist = 0, powerCost = 0;
+  rides.forEach((r, i) => { dist += kmRide(r, i); powerCost += getRideCost(r); });
+  const tcoKm = dist ? (powerCost + totalMaintCost) / dist : 0;
 
-function renderComponentWear() {
-  let odo = currentOdo();
-  let vItem = v();
-  let services = vItem.services || [];
+  $('totalServiceCost').textContent = fmt(totalMaintCost);
+  $('totalTcoKm').textContent = dist ? fmt(tcoKm) : '—';
 
-  // Helper to find latest service odo for keyword
-  function getLastServiceOdo(keyword) {
-    let matches = services.filter(s => (s.name || '').toLowerCase().includes(keyword) || (s.type || '').toLowerCase().includes(keyword));
-    if (!matches.length) return 0;
-    return Math.max(...matches.map(s => Number(s.atOdo) || 0));
-  }
-
-  // Thresholds (in km)
-  let intervals = { brake: 8000, tyre: 12000, gear: 15000, fluid: 10000 };
-
-  let brakeLast = getLastServiceOdo('brake');
-  let tyreLast = getLastServiceOdo('tyre');
-  let gearLast = getLastServiceOdo('gear');
-  let fluidLast = getLastServiceOdo('fluid');
-
-  let brakeRem = Math.max(0, intervals.brake - (odo - brakeLast));
-  let tyreRem = Math.max(0, intervals.tyre - (odo - tyreLast));
-  let gearRem = Math.max(0, intervals.gear - (odo - gearLast));
-  let fluidRem = Math.max(0, intervals.fluid - (odo - fluidLast));
-
-  let brakePct = Math.min(100, Math.round((brakeRem / intervals.brake) * 100));
-  let tyrePct = Math.min(100, Math.round((tyreRem / intervals.tyre) * 100));
-  let gearPct = Math.min(100, Math.round((gearRem / intervals.gear) * 100));
-  let fluidPct = Math.min(100, Math.round((fluidRem / intervals.fluid) * 100));
-
-  if($('wearBrakePads')) {
-    $('wearBrakePads').textContent = `${brakePct}% (${brakeRem.toLocaleString()} km left)`;
-    $('barBrakePads').style.width = brakePct + '%';
-    $('barBrakePads').style.background = brakePct < 20 ? 'var(--danger)' : (brakePct < 50 ? 'var(--amber)' : 'var(--accent)');
-  }
-  if($('wearTyres')) {
-    $('wearTyres').textContent = `${tyrePct}% (${tyreRem.toLocaleString()} km left)`;
-    $('barTyres').style.width = tyrePct + '%';
-    $('barTyres').style.background = tyrePct < 20 ? 'var(--danger)' : (tyrePct < 50 ? 'var(--amber)' : 'var(--accent)');
-  }
-  if($('wearGearOil')) {
-    $('wearGearOil').textContent = `${gearPct}% (${gearRem.toLocaleString()} km left)`;
-    $('barGearOil').style.width = gearPct + '%';
-    $('barGearOil').style.background = gearPct < 20 ? 'var(--danger)' : (gearPct < 50 ? 'var(--amber)' : 'var(--accent)');
-  }
-  if($('wearBrakeFluid')) {
-    $('wearBrakeFluid').textContent = `${fluidPct}% (${fluidRem.toLocaleString()} km left)`;
-    $('barBrakeFluid').style.width = fluidPct + '%';
-    $('barBrakeFluid').style.background = fluidPct < 20 ? 'var(--danger)' : (fluidPct < 50 ? 'var(--amber)' : 'var(--accent)');
-  }
-}
-
-function renderServices(){
-  renderComponentWear();
-  let odo=currentOdo(),now=new Date().toISOString().slice(0,10);
-  let totalMaintCost=v().services.reduce((acc,s)=>acc+(Number(s.cost)||0),0);
-  let rides=sorted(),dist=0,powerCost=0;
-  rides.forEach((r,i)=>{dist+=Math.max(0,kmRide(r,i));powerCost+=getRideCost(r)});
-  let tcoKm=dist? (powerCost+totalMaintCost)/dist : 0;
-
-  $('totalServiceCost').textContent=fmt(totalMaintCost);
-  $('totalTcoKm').textContent=dist?fmt(tcoKm):'—';
-
-  let catTotals={};
-  v().services.forEach(s=>{
-    let t=s.type||'Servicing';
-    catTotals[t]=(catTotals[t]||0)+(Number(s.cost)||0);
+  const catTotals = {};
+  items.filter(s => (Number(s.cost) || 0) > 0).forEach(s => {
+    const k = s.category || s.name || 'Expense';
+    catTotals[k] = (catTotals[k] || 0) + (Number(s.cost) || 0);
   });
-  let catHtml=Object.keys(catTotals).map(k=>`<b>${esc(k)}:</b> ${fmt(catTotals[k])}`).join(' · ');
-  $('expenseCategoryBreakdown').innerHTML=catHtml? `Category breakdown: ${catHtml}` : 'No categorized expenses yet.';
+  $('expenseCategoryBreakdown').innerHTML = Object.keys(catTotals).length
+    ? 'Spent by item: ' + Object.keys(catTotals).map(k => `<b>${esc(k)}:</b> ${fmt(catTotals[k])}`).join(' · ')
+    : 'No expenses logged yet.';
 
-  $('serviceHistory').innerHTML=v().services.length?v().services.map(s=>{
-    let dueKm=s.atOdo&&odo>=s.atOdo,dueDate=s.dueDate&&s.dueDate<=now;
-    let isDue=dueKm||dueDate;
+  $('serviceHistory').innerHTML = items.length ? [...items].reverse().map(s => {
+    const isReminder = s.kind === 'reminder' || Boolean(s.dueDate || s.atOdo || s.everyKm);
+    const due = isReminder && isServiceDue(s, odo, now);
+    const kmLeft = s.atOdo ? Math.max(0, Math.round(Number(s.atOdo) - odo)) : null;
     return `<div class="entry">
-      <div class="toolbar">
+      <div class="history-head">
         <div>
           <b>${esc(s.name)}</b>
-          <span class="pill tag" style="margin-left:4px">${esc(s.type||'Servicing')}</span>
+          <span class="pill tag" style="margin-left:6px">${isReminder ? 'Reminder' : 'Expense'}</span>
         </div>
-        <span class="pill ${isDue?'due':''}">${isDue?'DUE':'Recorded'}</span>
+        <span class="pill ${due ? 'due' : (isReminder ? 'soon' : '')}">${due ? 'DUE NOW' : (isReminder ? 'Scheduled' : fmt(s.cost))}</span>
       </div>
-      <div class="muted" style="margin-top:4px">
-        ${s.atOdo?'At '+Number(s.atOdo).toLocaleString()+' km':''}
-        ${s.everyKm?' · Repeat every '+Number(s.everyKm).toLocaleString()+' km':''}
-        ${s.dueDate?' · Date '+esc(s.dueDate):''}
-        ${s.cost?' · Cost '+fmt(s.cost):''}
+      <div class="muted" style="margin-top:5px">
+        ${s.date ? `Date: ${esc(s.date)}${s.time ? ' · ' + esc(s.time) : ''}` : ''}
+        ${s.dueDate ? `Target Date: ${esc(s.dueDate)}` : ''}
+        ${s.atOdo ? `${s.dueDate ? ' · ' : ''}Target Odo: ${Number(s.atOdo).toLocaleString()} km (${kmLeft} km left)` : ''}
+        ${s.everyKm ? ` · Every ${Number(s.everyKm).toLocaleString()} km` : ''}
+        ${s.everyDays ? ` · Every ${s.everyDays} days` : ''}
+        ${!isReminder ? ` · Amount: ${fmt(s.cost)}` : ''}
       </div>
       <div class="actions">
-        <button class="btn" onclick="editService('${s.id}')">✎ Edit</button>
-        <button class="btn" onclick="markService('${s.id}')">Done ✓</button>
+        ${isReminder ? `<button class="btn" onclick="markService('${s.id}')">Mark Done ✓</button>` : ''}
         <button class="btn" onclick="deleteService('${s.id}')">Delete</button>
       </div>
-    </div>`
-  }).join(''):'No expenses recorded.';
+    </div>`;
+  }).join('') : 'No expenses or reminders recorded.';
 }
 
-window.editService=id=>{
-  let s=v().services.find(x=>x.id===id);if(!s)return;
-  let name=prompt('Expense / Component name',s.name);if(name===null)return;
-  let at=prompt('Remind at odometer (km)',s.atOdo||'');if(at===null)return;
-  let interval=prompt('Repeat interval (km)',s.everyKm||'');if(interval===null)return;
-  let cost=prompt('Spent cost (₹)',s.cost||'0');if(cost===null)return;
-  let date=prompt('Next due date (YYYY-MM-DD)',s.dueDate||'');if(date===null)return;
-  s.name=name;s.atOdo=Number(at)||0;s.everyKm=Number(interval)||0;s.cost=Number(cost)||0;s.dueDate=date;
-  persist();renderAll();
+window.markService = id => {
+  const s = v().services.find(x => x.id === id); if (!s) return;
+  if (s.everyKm) s.atOdo = Math.round(currentOdo()) + Number(s.everyKm);
+  if (s.dueDate && s.everyDays) {
+    const d = new Date(s.dueDate + 'T00:00:00');
+    d.setDate(d.getDate() + Number(s.everyDays));
+    s.dueDate = d.toISOString().slice(0, 10);
+  }
+  persist(true);
+  renderAll();
 };
-
-window.markService=id=>{
-  let s=v().services.find(x=>x.id===id);if(!s)return;
-  if(s.everyKm)s.atOdo=currentOdo()+s.everyKm;
-  else if(s.atOdo)s.atOdo=currentOdo();
-  if(s.dueDate&&s.everyDays){
-    let d=new Date(s.dueDate+'T00:00:00');d.setDate(d.getDate()+s.everyDays);
-    s.dueDate=d.toISOString().slice(0,10);
-  }else if(s.dueDate)s.dueDate='';
-  persist();renderAll();
-};
-
-window.deleteService=id=>{
-  if(confirm('Delete expense entry?')){
-    v().services=v().services.filter(s=>s.id!==id);
-    persist();renderAll();
+window.deleteService = id => {
+  if (confirm('Delete this entry?')) {
+    v().services = v().services.filter(s => s.id !== id);
+    persist(true);
+    renderAll();
   }
 };
 
-function monthKey(d){return String(d||'').slice(0,7)}
-function statsVehicles(){let scope=$('statsScope').value;return scope==='all'?db.vehicles:db.vehicles.filter(x=>x.id===scope)}
-
-function populateStatsScopes(){
-  let select=$('statsScope'),current=select.value,opts=db.vehicles.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
-  select.innerHTML=opts+'<option value="all">Combined · All Vehicles</option>';
-  select.value=(current==='all'||db.vehicles.some(x=>x.id===current))?current:db.selected;
+function monthKey(d) { return String(d || '').slice(0, 7); }
+function statsVehicles() { const scope = $('statsScope').value; return scope === 'all' ? db.vehicles : db.vehicles.filter(x => x.id === scope); }
+function populateStatsScopes() {
+  const select = $('statsScope'), current = select.value;
+  select.innerHTML = db.vehicles.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('') + '<option value="all">Combined · All Vehicles</option>';
+  select.value = (current === 'all' || db.vehicles.some(x => x.id === current)) ? current : db.selected;
 }
-
-function vehicleRideRows(vehicle){
-  let rows=[...(vehicle.rides||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date))||Number(a.odo)-Number(b.odo));
-  let previous=0;
-  return rows.map(r=>{
-    let odo=Number(r.odo)||0,dist=Math.max(0,odo-previous);
-    previous=Math.max(previous,odo);
-    let energy=Math.max(0,Number(r.energy)||0),electricRate=Math.max(0,Number(r.electricRate??vehicle.electricRate)||0),petrolMileage=Number(vehicle.petrolMileage)||0,petrolRate=Math.max(0,Number(r.petrolRate??vehicle.petrolRate)||0);
-    let cost= (r.chargeSource==='Home Solar'||r.chargeSource==='Office / Free') ? 0 : energy*electricRate;
-    let petrol=petrolMileage>0?dist/petrolMileage*petrolRate:0;
-    return {vehicle,r,date:String(r.date||''),month:monthKey(r.date),year:String(r.date||'').slice(0,4),dist,energy,electricRate,cost,petrol,saved:petrolMileage>0?petrol-cost:null,eff:energy>0?dist/energy:0,tag:r.tag||'City'};
+function vehicleRideRows(vehicle) {
+  const rows = [...(vehicle.rides || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)) || Number(a.odo) - Number(b.odo));
+  let previous = Number(vehicle.baseOdo) || 0;
+  return rows.map(r => {
+    const odo = Number(r.odo) || 0, dist = Math.max(0, odo - previous);
+    previous = Math.max(previous, odo);
+    const energy = Math.max(0, Number(r.energy) || 0);
+    const electricRate = Math.max(0, Number(r.electricRate ?? vehicle.electricRate) || 0);
+    const petrolMileage = Number(vehicle.petrolMileage) || 0;
+    const petrolRate = Math.max(0, Number(r.petrolRate ?? vehicle.petrolRate) || 0);
+    const cost = (r.chargeSource === 'Home Solar' || r.chargeSource === 'Office / Free') ? 0 : energy * electricRate;
+    const petrol = petrolMileage > 0 ? dist / petrolMileage * petrolRate : 0;
+    return { vehicle, r, date: String(r.date || ''), month: monthKey(r.date), year: String(r.date || '').slice(0, 4), dist, energy, electricRate, cost, petrol, saved: petrolMileage > 0 ? petrol - cost : null, eff: energy > 0 ? dist / energy : 0, tag: r.tag || 'City' };
   });
 }
-
-function sumRows(rows){
-  let out={rides:rows.length,dist:0,energy:0,cost:0,petrol:0,saved:0,petrolRows:0};
-  rows.forEach(x=>{
-    out.dist+=x.dist;
-    out.energy+=x.energy;
-    out.cost+=x.cost;
-    if(Number(x.vehicle.petrolMileage)>0){
-      out.petrol+=x.petrol;
-      out.saved+=x.saved;
-      out.petrolRows++;
-    }
-  });
-  out.eff=out.energy>0?out.dist/out.energy:0;
+function sumRows(rows) {
+  const out = { rides: rows.length, dist: 0, energy: 0, cost: 0, petrol: 0, saved: 0 };
+  rows.forEach(x => { out.dist += x.dist; out.energy += x.energy; out.cost += x.cost; if (Number(x.vehicle.petrolMileage) > 0) { out.petrol += x.petrol; out.saved += x.saved; } });
+  out.eff = out.energy > 0 ? out.dist / out.energy : 0;
   return out;
 }
-
-function aggregateFor(vehicles,filter){
-  let rows=vehicles.flatMap(vehicleRideRows).filter(x=>!filter||(filter(x)));
-  return {...sumRows(rows),rows};
+function aggregateFor(vehicles, filter) {
+  const rows = vehicles.flatMap(vehicleRideRows).filter(x => !filter || filter(x));
+  return { ...sumRows(rows), rows };
 }
+const fmtEfficiency = n => n > 0 ? n.toFixed(2) + ' km/kWh' : '—';
 
-function fmtEfficiency(n){return n>0?n.toFixed(2)+' km/kWh':'—'}
-
-function renderLongTermSavings(){
-  let pPrice = val('calcPetrolPrice') || 105;
-  let pMil = val('calcPetrolMileage') || 40;
-  let dist = val('calcProjectedKm') || 10000;
-  let tariff = val('calcPowerTariff') || 8.5;
-
-  let petrolCost = (dist / pMil) * pPrice;
-  let olaEff = 35;
-  let olaCost = (dist / olaEff) * tariff;
-  let punchEff = 7.5;
-  let punchCost = (dist / punchEff) * tariff;
-
-  $('longTermSavingsResults').innerHTML = `
-    <div style="overflow-x:auto">
-      <table>
-        <thead>
-          <tr>
-            <th>Vehicle / Mode</th>
-            <th>Projected Distance</th>
-            <th>Power / Fuel Cost</th>
-            <th>Savings vs Petrol</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><b>Petrol Vehicle</b> (${pMil} km/L @ ₹${pPrice})</td>
-            <td>${dist.toLocaleString()} km</td>
-            <td>${fmt(petrolCost)}</td>
-            <td>—</td>
-          </tr>
-          <tr>
-            <td><b>Ola S1 X Scooter</b> (~${olaEff} km/kWh)</td>
-            <td>${dist.toLocaleString()} km</td>
-            <td>${fmt(olaCost)}</td>
-            <td><b style="color:var(--accent)">${fmt(petrolCost - olaCost)} saved</b></td>
-          </tr>
-          <tr>
-            <td><b>Tata Punch EV</b> (~${punchEff} km/kWh)</td>
-            <td>${dist.toLocaleString()} km</td>
-            <td>${fmt(punchCost)}</td>
-            <td><b style="color:var(--accent)">${fmt(petrolCost - punchCost)} saved</b></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  `;
+function renderLongTermSavings() {
+  const pPrice = val('calcPetrolPrice') || 105, pMil = val('calcPetrolMileage') || 40, dist = val('calcProjectedKm') || 10000, tariff = val('calcPowerTariff') || 8.5;
+  const petrolCost = (dist / pMil) * pPrice, olaCost = (dist / 35) * tariff, punchCost = (dist / 7.5) * tariff;
+  $('longTermSavingsResults').innerHTML = `<div style="overflow-x:auto"><table><thead><tr><th>Vehicle / Mode</th><th>Distance</th><th>Cost</th><th>Savings</th></tr></thead><tbody>
+    <tr><td><b>Petrol</b></td><td>${dist.toLocaleString()} km</td><td>${fmt(petrolCost)}</td><td>—</td></tr>
+    <tr><td><b>Ola S1 X</b></td><td>${dist.toLocaleString()} km</td><td>${fmt(olaCost)}</td><td><b style="color:var(--accent-strong)">${fmt(petrolCost - olaCost)}</b></td></tr>
+    <tr><td><b>Tata Punch EV</b></td><td>${dist.toLocaleString()} km</td><td>${fmt(punchCost)}</td><td><b style="color:var(--accent-strong)">${fmt(petrolCost - punchCost)}</b></td></tr>
+  </tbody></table></div>`;
 }
+['calcPetrolPrice', 'calcPetrolMileage', 'calcProjectedKm', 'calcPowerTariff'].forEach(id => $(id).addEventListener('input', renderLongTermSavings));
 
-['calcPetrolPrice','calcPetrolMileage','calcProjectedKm','calcPowerTariff'].forEach(id=>$(id).addEventListener('input',renderLongTermSavings));
+function renderStats() {
+  const m = $('statsMonth').value || new Date().toISOString().slice(0, 7);
+  const year = $('statsYear').value || m.slice(0, 4);
+  const vehicles = statsVehicles();
+  const month = aggregateFor(vehicles, x => x.month === m), yr = aggregateFor(vehicles, x => x.year === year);
 
-function renderStats(){
-  let m=$('statsMonth').value||new Date().toISOString().slice(0,7),year=$('statsYear').value||m.slice(0,4),vehicles=statsVehicles();
-  let month=aggregateFor(vehicles,x=>x.month===m),yr=aggregateFor(vehicles,x=>x.year===year);
+  $('statMonth').textContent = month.dist.toFixed(1) + ' km';
+  $('statMonthEnergy').textContent = month.energy.toFixed(2) + ' kWh';
+  $('statMonthCost').textContent = fmt(month.cost);
+  $('statMonthEfficiency').textContent = fmtEfficiency(month.eff);
+  $('statMonthRides').textContent = String(month.rides);
+  $('statSavings').textContent = fmt(month.saved);
 
-  $('statMonth').textContent=month.dist.toFixed(1)+' km';
-  $('statMonthEnergy').textContent=month.energy.toFixed(2)+' kWh';
-  $('statMonthCost').textContent=fmt(month.cost);
-  $('statMonthEfficiency').textContent=fmtEfficiency(month.eff);
-  $('statMonthRides').textContent=String(month.rides);
-  $('statSavings').textContent=fmt(month.saved);
+  $('statYearDistance').textContent = yr.dist.toFixed(1) + ' km';
+  $('statYearEnergy').textContent = yr.energy.toFixed(2) + ' kWh';
+  $('statYearCost').textContent = fmt(yr.cost);
+  $('statYearEfficiency').textContent = fmtEfficiency(yr.eff);
+  $('statYearPetrol').textContent = fmt(yr.petrol);
+  $('statYearSavings').textContent = fmt(yr.saved);
 
-  $('statYearDistance').textContent=yr.dist.toFixed(1)+' km';
-  $('statYearEnergy').textContent=yr.energy.toFixed(2)+' kWh';
-  $('statYearCost').textContent=fmt(yr.cost);
-  $('statYearEfficiency').textContent=fmtEfficiency(yr.eff);
-  $('statYearPetrol').textContent=fmt(yr.petrol);
-  $('statYearSavings').textContent=fmt(yr.saved);
-
-  let rides=sorted();
-  let validRides=rides.filter(r=>(Number(r.bFrom)-Number(r.bTo))>=30 && Number(r.odo)>0);
-  if(validRides.length>=2){
-    let avgEff = yr.eff > 0 ? yr.eff : (month.eff > 0 ? month.eff : 35);
-    let packCap = Number(v().batteryCapacity) || 4;
-    let estimatedRealRange = avgEff * packCap;
-    let expectedMax = Number(v().maxRange) || 180;
-    let healthPct = Math.min(100, Math.round((estimatedRealRange / expectedMax) * 100));
+  const sortedRides = sorted();
+  const validRides = sortedRides.filter(r => (Number(r.bFrom) - Number(r.bTo)) >= 30 && Number(r.odo) > 0);
+  if (validRides.length >= 2) {
+    const avgEff = yr.eff > 0 ? yr.eff : (month.eff > 0 ? month.eff : 35);
+    const estRange = avgEff * (Number(v().batteryCapacity) || 4);
+    const healthPct = Math.min(100, Math.round((estRange / (Number(v().maxRange) || 180)) * 100));
     $('batteryHealthStatus').textContent = `${healthPct}% Nominal Health`;
-    $('batteryRealizedRange').textContent = `${Math.round(estimatedRealRange)} km / charge`;
+    $('batteryRealizedRange').textContent = `${Math.round(estRange)} km / charge`;
   } else {
-    $('batteryHealthStatus').textContent = 'Healthy (Log more rides)';
-    $('batteryRealizedRange').textContent = `${v().maxRange||180} km (theoretical)`;
+    $('batteryHealthStatus').textContent = 'Healthy';
+    $('batteryRealizedRange').textContent = `${v().maxRange || 180} km`;
+  }
+
+  if (sortedRides.length >= 2) {
+    const last = sortedRides[sortedRides.length - 1], prev = sortedRides[sortedRides.length - 2];
+    const lastDist = kmRide(last, sortedRides.length - 1), prevDist = kmRide(prev, sortedRides.length - 2);
+    const lastEff = Number(last.energy) > 0 ? lastDist / Number(last.energy) : 0;
+    const prevEff = Number(prev.energy) > 0 ? prevDist / Number(prev.energy) : 0;
+    const diff = lastEff - prevEff;
+    $('batteryPrevDelta').textContent = prevEff > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} km/kWh` : '—';
+    $('batteryPrevRange').textContent = `${(lastEff * (Number(v().batteryCapacity) || 4)).toFixed(0)} km`;
+  } else {
+    $('batteryPrevDelta').textContent = '—';
+    $('batteryPrevRange').textContent = '—';
   }
 
   renderLongTermSavings();
+  $('categoryBreakdown').innerHTML = `<div class="grid">${['City', 'Highway', 'Mixed', 'Eco'].map(t => {
+    const tr = aggregateFor(vehicles, x => x.year === year && x.tag === t);
+    return `<div class="metric"><small>${esc(t)}</small><strong>${tr.dist.toFixed(1)} km · ${fmtEfficiency(tr.eff)}</strong></div>`;
+  }).join('')}</div>`;
 
-  let sortedRides = sorted();
-  if (sortedRides.length >= 2) {
-    let last = sortedRides[sortedRides.length - 1];
-    let prev = sortedRides[sortedRides.length - 2];
-    let lastIndex = sortedRides.length - 1;
-    let prevIndex = sortedRides.length - 2;
-    let lastDist = Math.max(0, kmRide(last, lastIndex));
-    let prevDist = Math.max(0, kmRide(prev, prevIndex));
-    let lastEff = Number(last.energy) > 0 ? (lastDist / Number(last.energy)) : 0;
-    let prevEff = Number(prev.energy) > 0 ? (prevDist / Number(prev.energy)) : 0;
-    let diff = lastEff - prevEff;
-    if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = prevEff > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} km/kWh` : '—';
-    if($('batteryPrevRange')) $('batteryPrevRange').textContent = `${(lastEff * (Number(v().batteryCapacity) || 4)).toFixed(0)} km`;
-  } else {
-    if($('batteryPrevDelta')) $('batteryPrevDelta').textContent = '—';
-    if($('batteryPrevRange')) $('batteryPrevRange').textContent = '—';
-  }
+  const monthAgg = Array.from({ length: 12 }, (_, i) => {
+    const key = year + '-' + String(i + 1).padStart(2, '0');
+    return { key, ...aggregateFor(vehicles, x => x.month === key) };
+  });
+  $('monthCircleReadings').innerHTML = `<div class="month-circles-wrap">${monthAgg.map(x => {
+    const mLabel = new Date(x.key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' });
+    return `<div class="month-circle-item"><div class="month-badge-circle">${esc(mLabel)}</div><div class="month-circle-reading">${x.dist.toFixed(1)} km</div><div class="month-circle-sub">${x.rides} rides${x.eff > 0 ? ' · ' + x.eff.toFixed(2) + ' km/kWh' : ''}</div></div>`;
+  }).join('')}</div>`;
 
+  const highlights = monthAgg.filter(x => x.energy > 0 && x.dist > 0).map(x => ({ ...x, eff: x.dist / x.energy })).sort((a, b) => b.eff - a.eff);
+  $('efficiencyHighlights').innerHTML = highlights.length
+    ? `<div class="grid"><div class="metric"><small>Best Month</small><strong>${new Date(highlights[0].key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' })} · ${highlights[0].eff.toFixed(2)}</strong></div><div class="metric"><small>Lowest Month</small><strong>${new Date(highlights[highlights.length - 1].key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' })} · ${highlights[highlights.length - 1].eff.toFixed(2)}</strong></div></div>`
+    : 'No efficiency highlights yet.';
 
-  let tags=['City','Highway','Mixed','Eco'];
-  let tagHtml=tags.map(t=>{
-    let tagRows=aggregateFor(vehicles,x=>x.year===year && x.tag===t);
-    return `<div class="metric"><small>${esc(t)} Category</small><strong>${tagRows.dist.toFixed(1)} km · ${fmtEfficiency(tagRows.eff)}</strong></div>`;
-  }).join('');
-  $('categoryBreakdown').innerHTML=`<div class="grid">${tagHtml}</div>`;
-
-  let monthAgg=Array.from({length:12},(_,i)=>{
-    let key=year+'-'+String(i+1).padStart(2,'0');
-    return {key,...aggregateFor(vehicles,x=>x.month===key)};
-  }),maxDist=Math.max(1,...monthAgg.map(x=>x.dist));
-
-
-  let circleHtml = monthAgg.map(x => {
-    let mLabel = new Date(x.key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'});
-    let distText = x.dist.toFixed(1) + ' km';
-    let rideText = x.rides + (x.rides === 1 ? ' ride' : ' rides') + (x.eff > 0 ? ' · ' + x.eff.toFixed(2) + ' km/kWh' : '');
-    return `<div class="month-circle-item">
-      <div class="month-badge-circle">${esc(mLabel)}</div>
-      <div class="month-circle-reading">${esc(distText)}</div>
-      <div class="month-circle-sub">${esc(rideText)}</div>
-    </div>`;
-  }).join('');
-  if($('monthCircleReadings')) $('monthCircleReadings').innerHTML = `<div class="month-circles-wrap">${circleHtml}</div>`;
-
-  $('monthBars').innerHTML=monthAgg.some(x=>x.rides)?monthAgg.map(x=>`<div style="margin:10px 0">
-    <div class="toolbar"><span class="muted">${new Date(x.key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'})}</span><b>${x.dist.toFixed(1)} km</b></div>
-    <div class="bar"><i style="width:${Math.max(x.dist?3:0,x.dist/maxDist*100)}%"></i></div>
-  </div>`).join(''):'<p class="muted">No data for selected year.</p>';
-
-  let monthHighlights=monthAgg.filter(x=>x.energy>0&&x.dist>0).map(x=>({...x,eff:x.dist/x.energy})).sort((a,b)=>b.eff-a.eff);
-  $('efficiencyHighlights').innerHTML=monthHighlights.length?`<div class="grid">
-    <div class="metric"><small>Best Efficiency Month</small><strong>${new Date(monthHighlights[0].key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'})} · ${monthHighlights[0].eff.toFixed(2)}</strong></div>
-    <div class="metric"><small>Lowest Efficiency Month</small><strong>${new Date(monthHighlights[monthHighlights.length-1].key+'-01T00:00:00').toLocaleString('en-IN',{month:'short'})} · ${monthHighlights[monthHighlights.length-1].eff.toFixed(2)}</strong></div>
-  </div>`:'No efficiency highlights yet.';
-
-  let breakdown=vehicles.length>1?vehicles.map(vehicle=>{
-    let a=aggregateFor([vehicle],x=>x.year===year);
-    return `<tr><td>${esc(vehicle.name)}</td><td>${a.dist.toFixed(1)} km</td><td>${a.energy.toFixed(2)} kWh</td><td>${fmt(a.cost)}</td><td>${fmtEfficiency(a.eff)}</td><td>${fmt(a.saved)}</td></tr>`;
-  }).join(''):'';
-  $('vehicleBreakdown').innerHTML=vehicles.length>1?`<h3>Vehicle Yearly Breakdown</h3><div style="overflow-x:auto"><table><thead><tr><th>Vehicle</th><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Savings</th></tr></thead><tbody>${breakdown}</tbody></table></div>`:'';
+  $('vehicleBreakdown').innerHTML = vehicles.length > 1
+    ? `<h3>Vehicle Yearly Breakdown</h3><div style="overflow-x:auto"><table><thead><tr><th>Vehicle</th><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Savings</th></tr></thead><tbody>${vehicles.map(veh => {
+        const a = aggregateFor([veh], x => x.year === year);
+        return `<tr><td>${esc(veh.name)}</td><td>${a.dist.toFixed(1)} km</td><td>${a.energy.toFixed(2)} kWh</td><td>${fmt(a.cost)}</td><td>${fmtEfficiency(a.eff)}</td><td>${fmt(a.saved)}</td></tr>`;
+      }).join('')}</tbody></table></div>`
+    : '';
 }
 
-function populateStatsYears(){
-  let years=new Set(db.vehicles.flatMap(x=>(x.rides||[]).map(r=>String(r.date||'').slice(0,4))).filter(x=>/^\d{4}$/.test(x)));
+function populateStatsYears() {
+  const years = new Set(db.vehicles.flatMap(x => (x.rides || []).map(r => String(r.date || '').slice(0, 4))).filter(x => /^\d{4}$/.test(x)));
   years.add(new Date().getFullYear().toString());
-  let current=$('statsYear').value||new Date().getFullYear().toString();
-  $('statsYear').innerHTML=[...years].sort().reverse().map(y=>`<option value="${y}">${y}</option>`).join('');
-  $('statsYear').value=years.has(current)?current:new Date().getFullYear().toString();
+  const current = $('statsYear').value || new Date().getFullYear().toString();
+  $('statsYear').innerHTML = [...years].sort().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+  $('statsYear').value = years.has(current) ? current : new Date().getFullYear().toString();
 }
-
 populateStatsScopes();
-$('statsMonth').value=new Date().toISOString().slice(0,7);
-$('statsMonth').onchange=()=>{let y=$('statsMonth').value.slice(0,4);$('statsYear').value=y;renderStats()};
-$('statsYear').onchange=renderStats;
-$('statsScope').onchange=renderStats;
+$('statsMonth').value = new Date().toISOString().slice(0, 7);
+$('statsMonth').onchange = () => { $('statsYear').value = $('statsMonth').value.slice(0, 4); renderStats(); };
+$('statsYear').onchange = renderStats;
+$('statsScope').onchange = renderStats;
 
-function buildStatsPdf(period){
-  let vehicles=statsVehicles(),m=$('statsMonth').value,year=$('statsYear').value;
-  let allRows=vehicles.flatMap(vehicleRideRows);
-  let rows=allRows.filter(x=>period==='month'?x.month===m:x.year===year);
-  let periodSummary=sumRows(rows);
-  let totalSummary=sumRows(allRows);
-  let w=window.open('','_blank');
-  if(!w){alert('Allow pop-ups to generate PDF report.');return}
-  let label=period==='month'?new Date(m+'-01T00:00:00').toLocaleString('en-IN',{month:'long',year:'numeric'}).toUpperCase():year;
-  let sortedEntries=rows.sort((a,b)=>a.date.localeCompare(b.date)||Number(a.r.odo)-Number(b.r.odo));
-  let kmPerPctSum=0,kmPerPctCount=0;
-  let entries=sortedEntries.map((x,idx)=>{
-    let bFrom=Math.round(Number(x.r.bFrom)||0);
-    let bTo=Math.round(Number(x.r.bTo)||0);
-    let usedPct=Math.max(0,bFrom-bTo);
-    let kmPct=usedPct>0?(x.dist/usedPct):0;
-    if(usedPct>0){kmPerPctSum+=kmPct;kmPerPctCount++}
-    let netSav=x.saved!==null?x.saved:0;
-    return `<tr>
-      <td class="num">${idx+1}</td>
-      <td>${bFrom}% - ${bTo}%</td>
-      <td class="num">${usedPct}%</td>
-      <td class="num">${Math.round(x.dist)}</td>
-      <td class="num">${Math.round(Number(x.r.odo)||0)}</td>
-      <td class="num">${usedPct>0?kmPct.toFixed(2):'—'}</td>
-      <td class="num">${x.energy.toFixed(2)}</td>
-      <td class="num">${x.petrol.toFixed(2).replace(/\.00$/,'')}</td>
-      <td class="num">${x.cost.toFixed(2).replace(/\.00$/,'')}</td>
-      <td class="num">${netSav.toFixed(2).replace(/\.00$/,'')}</td>
-    </tr>`;
+function buildStatsPdf(period) {
+  const vehicles = statsVehicles(), m = $('statsMonth').value, year = $('statsYear').value;
+  const allRows = vehicles.flatMap(vehicleRideRows);
+  const rows = allRows.filter(x => period === 'month' ? x.month === m : x.year === year);
+  const periodSummary = sumRows(rows), totalSummary = sumRows(allRows);
+  const w = window.open('', '_blank');
+  if (!w) { alert('Allow pop-ups to generate PDF report.'); return; }
+  const label = period === 'month' ? new Date(m + '-01T00:00:00').toLocaleString('en-IN', { month: 'long', year: 'numeric' }).toUpperCase() : year;
+  const entries = rows.sort((a, b) => a.date.localeCompare(b.date) || Number(a.r.odo) - Number(b.r.odo)).map((x, idx) => {
+    const bFrom = Math.round(Number(x.r.bFrom) || 0), bTo = Math.round(Number(x.r.bTo) || 0), usedPct = Math.max(0, bFrom - bTo);
+    return `<tr><td>${idx + 1}</td><td>${bFrom}% - ${bTo}%</td><td>${usedPct}%</td><td>${Math.round(x.dist)}</td><td>${Math.round(Number(x.r.odo) || 0)}</td><td>${x.energy.toFixed(2)}</td><td>${x.cost.toFixed(2)}</td><td>${(x.saved || 0).toFixed(2)}</td></tr>`;
   }).join('');
-  let avgKmPct=kmPerPctCount>0?(kmPerPctSum/kmPerPctCount).toFixed(3):'—';
-  let periodDistLabel=period==='month'?'Total Distance Covered This Month':'Total Distance Covered This Year';
-  let periodSavLabel=period==='month'?'Total Net Savings This Month (₹)':'Total Net Savings This Year (₹)';
-  w.document.write(`<html><head><title>RideLog_${esc(label)}</title><style>
-    @page{size:A4 landscape;margin:14mm}
-    body{font:12px Arial,Helvetica,sans-serif;padding:12px;color:#111}
-    h1{color:#2e7d52;font-size:18px;margin:0 0 12px}
-    table{border-collapse:collapse;width:100%;margin-bottom:18px}
-    th{background:#346751;color:#fff;font-weight:700;padding:7px 8px;border:1px solid #cbd5e1;text-align:left;font-size:11px}
-    td{padding:6px 8px;border:1px solid #d1d5db;font-size:11px}
-    tbody tr:nth-child(even){background:#f4f7f5}
-    .num{text-align:right;font-variant-numeric:tabular-nums}
-    .avg-row td{background:#fff;font-weight:700;border-top:2px solid #9ca3af}
-    .summary-tbl{width:auto;min-width:340px}
-    .summary-tbl td:first-child{font-weight:600;background:#fff}
-    .summary-tbl tr:nth-child(even) td:first-child{background:#f4f7f5}
-  </style></head><body>
-    <h1>RideLog Report · ${esc(label)}</h1>
-    <table>
-      <thead>
-        <tr>
-          <th class="num">S.No.</th>
-          <th>Battery Used % (Range)</th>
-          <th class="num">Battery Used % (Percentage)</th>
-          <th class="num">Distance (km)</th>
-          <th class="num">Odometer (km)</th>
-          <th class="num">Avg km/%</th>
-          <th class="num">Units Used</th>
-          <th class="num">Petrol Saved (₹)</th>
-          <th class="num">Electricity Cost (₹)</th>
-          <th class="num">Net Savings (₹)</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${entries||'<tr><td colspan="10">No records found.</td></tr>'}
-        ${entries?`<tr class="avg-row"><td colspan="5"></td><td class="num">${avgKmPct}</td><td colspan="4"></td></tr>`:''}
-      </tbody>
-    </table>
-    <table class="summary-tbl">
-      <thead>
-        <tr>
-          <th>Summary Statistics</th>
-          <th class="num">Value</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td>Total Distance Covered So Far</td><td class="num">${Math.round(totalSummary.dist).toLocaleString()} km</td></tr>
-        <tr><td>${periodDistLabel}</td><td class="num">${Math.round(periodSummary.dist).toLocaleString()} km</td></tr>
-        <tr><td>Total Net Savings So Far (₹)</td><td class="num">₹${totalSummary.saved.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>
-        <tr><td>${periodSavLabel}</td><td class="num">₹${periodSummary.saved.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>
-      </tbody>
-    </table>
-    <script>window.addEventListener('load',()=>setTimeout(()=>window.print(),150));<\/script>
-  </body></html>`);
+  w.document.write(`<html><head><title>RideLog_${esc(label)}</title><style>body{font:12px Arial;padding:16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#0284c7;color:#fff}</style></head><body><h1>RideLog Report · ${esc(label)}</h1><table><thead><tr><th>#</th><th>Range</th><th>Used</th><th>Dist</th><th>Odo</th><th>kWh</th><th>Cost</th><th>Saved</th></tr></thead><tbody>${entries || '<tr><td colspan="8">No records.</td></tr>'}</tbody></table><p>Total Distance: ${Math.round(totalSummary.dist)} km · Period Distance: ${Math.round(periodSummary.dist)} km</p><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),150));<\/script></body></html>`);
   w.document.close();
 }
-$('makePdf').onclick=()=>buildStatsPdf('month');
-$('makeYearPdf').onclick=()=>buildStatsPdf('year');
+$('makePdf').onclick = () => buildStatsPdf('month');
+$('makeYearPdf').onclick = () => buildStatsPdf('year');
 
-function renderProfile(){
-  if($('profileUserName'))$('profileUserName').value=db.profileName||'Gowtham';
-  $('vehicleList').innerHTML=db.vehicles.map(x=>`<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg||'No reg')} · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id===db.selected?'Selected':'Switch'}</button></div>`).join('');
-  $('profileName').value=v().name;
-  $('profileReg').value=v().reg;
-  $('petrolMileage').value=v().petrolMileage;
-  $('batteryCapacity').value=v().batteryCapacity||4;
-  $('maxRange').value=v().maxRange||(/punch/i.test(v().name)?450:180);
-  $('chargeEfficiency').value=v().chargeEfficiency||90;
+function renderProfile() {
+  if ($('profileUserName')) $('profileUserName').value = db.profileName || 'Gowtham';
+  if ($('profileMobile')) $('profileMobile').value = db.mobile || '';
+  $('vehicleList').innerHTML = db.vehicles.map(x => `<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg || 'No reg')} · Base Odo ${Math.round(Number(x.baseOdo) || 0).toLocaleString()} km · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id === db.selected ? 'Selected' : 'Switch'}</button></div>`).join('');
+  $('profileName').value = v().name;
+  $('profileReg').value = v().reg;
+  $('profileBaseOdo').value = Math.round(Number(v().baseOdo) || 0);
+  $('petrolMileage').value = v().petrolMileage;
+  $('batteryCapacity').value = v().batteryCapacity || 4;
+  $('maxRange').value = v().maxRange || (/punch/i.test(v().name) ? 450 : 180);
+  $('chargeEfficiency').value = v().chargeEfficiency || 90;
 }
+window.selectVehicle = id => { db.selected = id; selectedRideIds.clear(); persist(true); renderAll(); showTab('home'); };
 
-window.selectVehicle=id=>{db.selected=id;selectedRideIds.clear();persist();renderAll();showTab('home')};
-$('vehicleForm').onsubmit=e=>{
+$('vehicleForm').onsubmit = e => {
   e.preventDefault();
-  let x=blankVehicle($('newVehicleName').value,$('newVehicleReg').value.trim().toUpperCase());
+  const x = blankVehicle($('newVehicleName').value, $('newVehicleReg').value.trim().toUpperCase(), $('newVehicleBaseOdo').value);
   db.vehicles.push(x);
-  db.selected=x.id;
+  db.selected = x.id;
   selectedRideIds.clear();
-  persist();
+  persist(true);
   $('vehicleForm').reset();
   renderAll();
   showTab('home');
 };
 
-
-// Profile edit & export toggle handlers
-if($('editProfileBtn')) $('editProfileBtn').onclick = () => {
-  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => {
-    if ($(id)) $(id).disabled = false;
-  });
+$('editProfileBtn').onclick = () => {
+  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = false; });
   $('editProfileBtn').classList.add('hidden');
   $('cancelProfileBtn').classList.remove('hidden');
   $('saveProfile').classList.remove('hidden');
 };
-
-if($('cancelProfileBtn')) $('cancelProfileBtn').onclick = () => {
+$('cancelProfileBtn').onclick = () => {
   renderProfile();
+  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = true; });
   $('editProfileBtn').classList.remove('hidden');
   $('cancelProfileBtn').classList.add('hidden');
   $('saveProfile').classList.add('hidden');
 };
+$('exportToggleBtn').onclick = () => $('exportOptionsBox').classList.toggle('hidden');
 
-if($('exportToggleBtn')) $('exportToggleBtn').onclick = () => {
-  if($('exportOptionsBox')) $('exportOptionsBox').classList.toggle('hidden');
-};
-
-$('saveProfile').onclick=()=>{
-  if($('profileUserName'))db.profileName=$('profileUserName').value.trim()||'Gowtham';
-  v().name=$('profileName').value.trim()||v().name;
-  v().reg=$('profileReg').value.trim().toUpperCase();
-  v().petrolMileage=Number($('petrolMileage').value)||0;
-  v().batteryCapacity=Number($('batteryCapacity').value)||4;
-  v().maxRange=Number($('maxRange').value)||(/punch/i.test(v().name)?450:180);
-  v().chargeEfficiency=Math.min(100,Math.max(1,Number($('chargeEfficiency').value)||90));
-  persist();
+$('saveProfile').onclick = () => {
+  db.profileName = $('profileUserName').value.trim() || 'Gowtham';
+  db.mobile = $('profileMobile').value.trim();
+  v().name = $('profileName').value.trim() || v().name;
+  v().reg = $('profileReg').value.trim().toUpperCase();
+  v().baseOdo = Math.max(0, Number($('profileBaseOdo').value) || 0);
+  v().petrolMileage = Number($('petrolMileage').value) || 0;
+  v().batteryCapacity = Number($('batteryCapacity').value) || 4;
+  v().maxRange = Number($('maxRange').value) || (/punch/i.test(v().name) ? 450 : 180);
+  v().chargeEfficiency = Math.min(100, Math.max(1, Number($('chargeEfficiency').value) || 90));
+  persist(true);
+  $('cancelProfileBtn').click();
   renderAll();
-  alert('Profile updated successfully.');
+  alert('Profile updated locally. Tap Sync Now in Cloud Sync to push to Firestore.');
 };
 
-$('exportData').onclick=()=>{
-  let a=document.createElement('a'),blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
-  a.href=URL.createObjectURL(blob);
-  a.download='ridelog-backup.json';
-  a.click();
-  URL.revokeObjectURL(a.href);
+$('exportData').onclick = () => {
+  const a = document.createElement('a'), blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  a.href = URL.createObjectURL(blob); a.download = 'ridelog-backup.json'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('exportCsv').onclick = () => {
+  const rows = [['Vehicle', 'Date', 'Odometer (km)', 'Battery From (%)', 'Battery To (%)', 'Energy (kWh)', 'Trip Tag', 'Charge Source', 'Start Location', 'End Location', 'Notes']];
+  db.vehicles.forEach(veh => (veh.rides || []).forEach(r => rows.push([veh.name, r.date, r.odo, r.bFrom, r.bTo, r.energy, r.tag || 'City', r.chargeSource || 'Home Grid', r.startLoc || '', r.endLoc || '', r.notes || ''].map(csvCell))));
+  const a = document.createElement('a'), blob = new Blob([rows.map(e => e.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+  a.href = URL.createObjectURL(blob); a.download = 'ridelog-data.csv'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('importFile').onchange = async e => {
+  try {
+    const x = JSON.parse(await e.target.files[0].text());
+    if (!Array.isArray(x.vehicles) || !x.vehicles.length) throw 0;
+    if (confirm('Overwrite current local logbook with backup file?')) {
+      db = x; selectedRideIds.clear(); persist(true); renderAll();
+    }
+  } catch { alert('Invalid backup file.'); }
+  e.target.value = '';
 };
 
-$('exportCsv').onclick=()=>{
-  let rows=[['Vehicle','Date','Odometer (km)','Battery From (%)','Battery To (%)','Energy (kWh)','Trip Tag','Charge Source','Start Location','End Location','Notes']];
-  db.vehicles.forEach(veh=>{
-    (veh.rides||[]).forEach(r=>{
-      rows.push([
-        csvCell(veh.name),
-        csvCell(r.date),
-        csvCell(r.odo),
-        csvCell(r.bFrom),
-        csvCell(r.bTo),
-        csvCell(r.energy),
-        csvCell(r.tag||'City'),
-        csvCell(r.chargeSource||'Home Grid'),
-        csvCell(r.startLoc||''),
-        csvCell(r.endLoc||''),
-        csvCell(r.notes||'')
-      ]);
+function renderAll() {
+  db.vehicles.forEach(vehicle => {
+    const cap = Number(vehicle.batteryCapacity) || (/punch/i.test(vehicle.name) ? 40 : 4);
+    const eff = Math.min(100, Math.max(1, Number(vehicle.chargeEfficiency) || 90));
+    (vehicle.rides || []).forEach(r => {
+      const from = Number(r.bFrom) || 0, to = Number(r.bTo) || 0;
+      r.energy = (Math.max(0, from - to) / 100 * cap) / (eff / 100);
+      r.odo = Number(r.odo) || 0;
+      r.electricRate = Number(r.electricRate ?? vehicle.electricRate) || 0;
+      r.date = String(r.date || '');
     });
   });
-  let csvContent = rows.map(e => e.join(',')).join('\n');
-  let blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  let a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'ridelog-data.csv';
-  a.click();
-  URL.revokeObjectURL(a.href);
-};
-
-$('importFile').onchange=async e=>{
-  try{
-    let x=JSON.parse(await e.target.files[0].text());
-    if(!Array.isArray(x.vehicles)||!x.vehicles.length)throw 0;
-    if(confirm('Overwrite current local logbook with backup file?')){db=x;selectedRideIds.clear();persist();renderAll()}
-  }catch{alert('Invalid backup file.')}
-  e.target.value='';
-};
-
-function renderAll(){
-  db.vehicles.forEach(vehicle=>{
-    let cap=Number(vehicle.batteryCapacity)||(/punch/i.test(vehicle.name)?40:4),eff=Math.min(100,Math.max(1,Number(vehicle.chargeEfficiency)||90));
-    (vehicle.rides||[]).forEach(r=>{
-      let from=Number(r.bFrom)||0,to=Number(r.bTo)||0;
-      r.energy=(Math.max(0,from-to)/100*cap)/(eff/100);
-      r.odo=Number(r.odo)||0;
-      r.electricRate=Number(r.electricRate??vehicle.electricRate)||0;
-      r.date=String(r.date||'');
-    });
-  });
-  let x=v();
-  $('vehicleSwitch').textContent=x.name+' ▾';
+  const x = v();
+  $('vehicleSwitch').textContent = x.name + ' ▾';
   populateStatsScopes();
-  $('petrolRate').value=x.petrolRate;
-  $('electricRate').value=x.electricRate;
+  $('petrolRate').value = x.petrolRate;
+  $('electricRate').value = x.electricRate;
   resetRide();
+  setServiceMode($('serviceMode').value || 'expense');
   renderHome();
   renderRides();
   renderServices();
@@ -984,9 +956,9 @@ function renderAll(){
   renderStats();
   renderProfile();
   applyTheme();
-  persist();
+  updateSyncBadges();
 }
 
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 initChargeDate();
 renderAll();
