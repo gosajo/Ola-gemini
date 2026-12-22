@@ -19,8 +19,10 @@ const blankVehicle = (name, reg = '', baseOdo = 0) => ({
 });
 
 let db = JSON.parse(localStorage.getItem(KEY) || 'null');
-if (!db) db = { profileName: 'Gowtham', mobile: '', vehicles: [blankVehicle('Ola S1 X')], selected: null, theme: 'light' };
+if (!db) db = { profileName: 'Gowtham', mobile: '', vehicles: [blankVehicle('Ola S1 X')], selected: null, theme: 'light', savedChargers: [{ name: 'Zeon', rate: 30 }], savedContacts: [] };
 if (!db.profileName) db.profileName = 'Gowtham';
+if (!Array.isArray(db.savedChargers)) db.savedChargers = [{ name: 'Zeon', rate: 30 }];
+if (!Array.isArray(db.savedContacts)) db.savedContacts = [];
 if (!db.vehicles?.length) db.vehicles = [blankVehicle('Ola S1 X')];
 db.vehicles.forEach(x => {
   x.baseOdo = Math.max(0, Number(x.baseOdo) || 0);
@@ -224,6 +226,9 @@ function latestRide() {
 function getRideCost(r) {
   const energy = Number(r.energy) || 0;
   if (r.chargeSource === 'Home Solar' || r.chargeSource === 'Office / Free') return 0;
+  if (r.chargeSource === 'Public Fast' && Number(r.publicChargerRate) > 0) {
+    return energy * Number(r.publicChargerRate);
+  }
   const rate = Number(r.electricRate) || Number(v().electricRate) || 0;
   return energy * rate;
 }
@@ -336,7 +341,8 @@ function previewCalc() {
   const energy = estimatedEnergy(val('batteryFrom'), val('batteryTo'));
   const rate = val('electricRate');
   const src = $('chargeSource').value;
-  const cRate = (src === 'Home Solar' || src === 'Office / Free') ? 0 : rate;
+  const pubRate = Number($('publicChargerRate')?.value) || 0;
+  const cRate = (src === 'Home Solar' || src === 'Office / Free') ? 0 : (src === 'Public Fast' && pubRate > 0 ? pubRate : rate);
   const bFrom = Math.round(val('batteryFrom'));
   const bTo = Math.round(val('batteryTo'));
   $('energy').value = energy.toFixed(2);
@@ -352,7 +358,40 @@ function previewCalc() {
   $('calcCostKm').textContent = distance > 0 ? fmt(energy * cRate / distance) : '—';
 }
 
-['currentOdo', 'batteryFrom', 'batteryTo', 'electricRate', 'chargeSource'].forEach(id => $(id).addEventListener('input', previewCalc));
+function syncRideExtraVisibility() {
+  const src = $('chargeSource')?.value;
+  $('publicChargerBox')?.classList.toggle('hidden', src !== 'Public Fast');
+  const tag = $('rideTag')?.value;
+  $('customTagBox')?.classList.toggle('hidden', !(tag === 'Free Roam' || tag === 'Professional' || tag === 'Custom'));
+  if (src === 'Public Fast' && $('publicChargerCompany')) {
+    const match = (db.savedChargers || []).find(c => c.name.toLowerCase() === $('publicChargerCompany').value.trim().toLowerCase());
+    if (match && (!$('publicChargerRate').value || Number($('publicChargerRate').value) === 0)) {
+      $('publicChargerRate').value = String(match.rate);
+    }
+  }
+}
+function renderChargerAndContactLists() {
+  const dl = $('savedPublicChargersList');
+  if (dl) dl.innerHTML = (db.savedChargers || []).map(c => `<option value="${esc(c.name)}"></option>`).join('');
+  const cl = $('savedPersonsList');
+  if (cl) cl.innerHTML = (db.savedContacts || []).map(p => `<option value="${esc(p)}"></option>`).join('');
+}
+window.saveCurrentPublicCharger = () => {
+  const name = ($('publicChargerCompany')?.value || '').trim();
+  const rate = Number($('publicChargerRate')?.value) || 0;
+  if (!name) { alert('Enter a charger company name first.'); return; }
+  const ix = (db.savedChargers || []).findIndex(c => c.name.toLowerCase() === name.toLowerCase());
+  const item = { name, rate: rate > 0 ? rate : 30 };
+  if (ix >= 0) db.savedChargers[ix] = item; else db.savedChargers.push(item);
+  persist(true);
+  renderChargerAndContactLists();
+  alert(`Saved ${item.name} (₹${item.rate}/unit)`);
+};
+['currentOdo', 'batteryFrom', 'batteryTo', 'electricRate', 'chargeSource', 'publicChargerRate', 'rideTag'].forEach(id => {
+  $(id)?.addEventListener('input', () => { syncRideExtraVisibility(); previewCalc(); });
+  $(id)?.addEventListener('change', () => { syncRideExtraVisibility(); previewCalc(); });
+});
+$('publicChargerCompany')?.addEventListener('input', () => { syncRideExtraVisibility(); previewCalc(); });
 
 $('currentOdoInput').addEventListener('input', () => {
   const slider = $('currentOdo');
@@ -438,11 +477,26 @@ $('rideForm').onsubmit = e => {
     petrolRate: val('petrolRate'),
     electricRate: val('electricRate'),
     tag: $('rideTag').value,
+    customTag: ($('rideCustomTag')?.value || '').trim(),
     chargeSource: $('chargeSource').value,
+    publicChargerCompany: ($('publicChargerCompany')?.value || '').trim(),
+    publicChargerRate: Number($('publicChargerRate')?.value) || 0,
+    person: ($('ridePerson')?.value || '').trim(),
+    amountReceived: Number($('rideAmountReceived')?.value) || 0,
     startLoc: $('rideStartLoc').value.trim(),
     endLoc: $('rideEndLoc').value.trim(),
     notes: $('rideNotes').value
   };
+  if (r.chargeSource === 'Public Fast' && r.publicChargerCompany) {
+    const rateVal = r.publicChargerRate || Number(v().electricRate) || 30;
+    const ixC = db.savedChargers.findIndex(c => c.name.toLowerCase() === r.publicChargerCompany.toLowerCase());
+    if (ixC >= 0) db.savedChargers[ixC] = { name: r.publicChargerCompany, rate: rateVal };
+    else db.savedChargers.push({ name: r.publicChargerCompany, rate: rateVal });
+  }
+  const contactName = r.person || ((r.tag === 'Free Roam' || r.customTag.toLowerCase().includes('free roam')) ? (r.customTag || 'Free Roam') : '');
+  if (contactName && !db.savedContacts.some(p => p.toLowerCase() === contactName.toLowerCase())) {
+    db.savedContacts.push(contactName);
+  }
   const ix = v().rides.findIndex(x => x.id === r.id);
   if (ix >= 0) v().rides[ix] = r; else v().rides.push(r);
   v().petrolRate = r.petrolRate;
@@ -463,7 +517,14 @@ function resetRide() {
   $('petrolRate').value = v().petrolRate;
   $('electricRate').value = v().electricRate;
   $('rideTag').value = 'City';
+  if ($('rideCustomTag')) $('rideCustomTag').value = '';
   $('chargeSource').value = 'Home Grid';
+  if ($('publicChargerCompany')) $('publicChargerCompany').value = '';
+  if ($('publicChargerRate')) $('publicChargerRate').value = '';
+  if ($('ridePerson')) $('ridePerson').value = '';
+  if ($('rideAmountReceived')) $('rideAmountReceived').value = '';
+  renderChargerAndContactLists();
+  syncRideExtraVisibility();
   configureOdoSlider(currentOdo(), false);
   previewCalc();
 }
@@ -549,6 +610,7 @@ function renderRides() {
           </div>
         </div>
         <div class="history-actions">
+          <button type="button" class="chev-btn" id="chev-${r.id}" title="Expand details" onclick="toggleRideExpand('${r.id}')">▾</button>
           <button class="icon-action" title="Edit" onclick="editRide('${r.id}')">✎</button>
           <button class="icon-action del" title="Delete" onclick="deleteRide('${r.id}')">🗑</button>
         </div>
@@ -556,6 +618,13 @@ function renderRides() {
       <div class="history-detail">
         <div class="muted">Battery ${Math.round(r.bFrom)}% → ${Math.round(r.bTo)}% · Odo ${Math.round(r.odo).toLocaleString()} km · ${Number(r.energy).toFixed(2)} kWh · ${(r.energy ? d / r.energy : 0).toFixed(2)} km/kWh · ${fmt(cost)}</div>
         ${r.notes ? `<div class="muted" style="margin-top:2px">${esc(r.notes)}</div>` : ''}
+        <div class="history-expand hidden" id="exp-${r.id}">
+          ${r.customTag ? `<div><b>Label:</b> ${esc(r.customTag)}</div>` : ''}
+          ${r.publicChargerCompany ? `<div><b>Public Charger:</b> ${esc(r.publicChargerCompany)}${r.publicChargerRate ? ` (₹${Number(r.publicChargerRate)}/unit)` : ''}</div>` : ''}
+          ${r.person ? `<div><b>Person / Contact:</b> ${esc(r.person)}</div>` : ''}
+          ${Number(r.amountReceived) > 0 ? `<div><b>Amount Received:</b> ${fmt(r.amountReceived)}</div>` : ''}
+          ${(!r.customTag && !r.publicChargerCompany && !r.person && !(Number(r.amountReceived) > 0)) ? '<div>No extra details for this ride.</div>' : ''}
+        </div>
       </div>
     </div>`;
   }).join('') : 'No matching rides.';
@@ -575,7 +644,13 @@ window.editRide = id => {
   $('petrolRate').value = r.petrolRate;
   $('electricRate').value = r.electricRate;
   $('rideTag').value = r.tag || 'City';
+  if ($('rideCustomTag')) $('rideCustomTag').value = r.customTag || '';
   $('chargeSource').value = r.chargeSource || 'Home Grid';
+  if ($('publicChargerCompany')) $('publicChargerCompany').value = r.publicChargerCompany || '';
+  if ($('publicChargerRate')) $('publicChargerRate').value = r.publicChargerRate ? String(r.publicChargerRate) : '';
+  if ($('ridePerson')) $('ridePerson').value = r.person || '';
+  if ($('rideAmountReceived')) $('rideAmountReceived').value = r.amountReceived ? String(r.amountReceived) : '';
+  syncRideExtraVisibility();
   $('rideStartLoc').value = r.startLoc || '';
   $('rideEndLoc').value = r.endLoc || '';
   $('rideNotes').value = r.notes || '';
@@ -586,6 +661,7 @@ window.editRide = id => {
   previewCalc();
 };
 
+window.toggleRideExpand = id => { const box = $('exp-' + id); const btn = $('chev-' + id); if (!box) return; const open = box.classList.toggle('hidden'); if (btn) btn.classList.toggle('open', !open); };
 window.deleteRide = id => {
   if (confirm('Delete this ride record?')) {
     v().rides = v().rides.filter(x => x.id !== id);
@@ -877,6 +953,8 @@ function buildStatsPdf(period) {
       <td class="num">${fmtTrim(petrolSaved)}</td>
       <td class="num">${fmtTrim(elecCost)}</td>
       <td class="num">${fmtTrim(netSavings)}</td>
+      <td>${esc(x.r.publicChargerCompany || x.r.customTag || x.r.tag || x.r.chargeSource || 'Home Grid')}</td>
+      <td>${esc((x.r.person ? x.r.person : '') + (Number(x.r.amountReceived) > 0 ? (x.r.person ? ' · ₹' : '₹') + fmtTrim(Number(x.r.amountReceived)) : '') || '—')}</td>
     </tr>`;
   }).join('');
 
@@ -909,7 +987,7 @@ function buildStatsPdf(period) {
   <table>
     <thead>
       <tr class="bar">
-        <th colspan="10">Data Log: ${esc(periodLabel)}</th>
+        <th colspan="12">Data Log: ${esc(periodLabel)}</th>
       </tr>
       <tr class="colhead">
         <th style="width:6%">S.No.</th>
@@ -919,17 +997,19 @@ function buildStatsPdf(period) {
         <th style="width:10%">Odometer (km)</th>
         <th style="width:9%">Avg km/%</th>
         <th style="width:9%">Units Used</th>
-        <th style="width:11%">Petrol Saved (₹)</th>
-        <th style="width:11%">Electricity Cost (₹)</th>
-        <th style="width:11%">Net Savings (₹)</th>
+        <th style="width:10%">Petrol Saved (₹)</th>
+        <th style="width:10%">Electricity Cost (₹)</th>
+        <th style="width:10%">Net Savings (₹)</th>
+        <th style="width:12%">Charger / Mode</th>
+        <th style="width:12%">Person / Amt</th>
       </tr>
     </thead>
     <tbody>
-      ${entries || '<tr><td colspan="10" style="text-align:center;color:#6b7280">No records for this period.</td></tr>'}
+      ${entries || '<tr><td colspan="12" style="text-align:center;color:#6b7280">No records for this period.</td></tr>'}
       <tr class="avg-row">
         <td colspan="5"></td>
         <td class="num">${overallAvgKmPct}</td>
-        <td colspan="4"></td>
+        <td colspan="6"></td>
       </tr>
     </tbody>
   </table>
@@ -979,6 +1059,7 @@ function renderProfile() {
   $('profileName').value = v().name;
   $('profileReg').value = v().reg;
   $('profileBaseOdo').value = Math.round(Number(v().baseOdo) || 0);
+  if ($('profileCurrentOdo')) $('profileCurrentOdo').value = Math.round(currentOdo());
   $('petrolMileage').value = v().petrolMileage;
   $('batteryCapacity').value = v().batteryCapacity || 4;
   $('maxRange').value = v().maxRange || (/punch/i.test(v().name) ? 450 : 180);
@@ -999,14 +1080,14 @@ $('vehicleForm').onsubmit = e => {
 };
 
 $('editProfileBtn').onclick = () => {
-  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = false; });
+  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'profileCurrentOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = false; });
   $('editProfileBtn').classList.add('hidden');
   $('cancelProfileBtn').classList.remove('hidden');
   $('saveProfile').classList.remove('hidden');
 };
 $('cancelProfileBtn').onclick = () => {
   renderProfile();
-  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = true; });
+  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'profileCurrentOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = true; });
   $('editProfileBtn').classList.remove('hidden');
   $('cancelProfileBtn').classList.add('hidden');
   $('saveProfile').classList.add('hidden');
@@ -1018,7 +1099,9 @@ $('saveProfile').onclick = () => {
   db.mobile = $('profileMobile').value.trim();
   v().name = $('profileName').value.trim() || v().name;
   v().reg = $('profileReg').value.trim().toUpperCase();
-  v().baseOdo = Math.max(0, Number($('profileBaseOdo').value) || 0);
+  const nextBase = Math.max(0, Number($('profileBaseOdo').value) || 0);
+  const nextCur = $('profileCurrentOdo') ? Math.max(0, Number($('profileCurrentOdo').value) || 0) : nextBase;
+  v().baseOdo = Math.max(nextBase, nextCur);
   v().petrolMileage = Number($('petrolMileage').value) || 0;
   v().batteryCapacity = Number($('batteryCapacity').value) || 4;
   v().maxRange = Number($('maxRange').value) || (/punch/i.test(v().name) ? 450 : 180);

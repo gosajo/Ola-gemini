@@ -301,6 +301,12 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   padding: 22px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
+
+.extra-box { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
+.chev-btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; width: 34px; height: 34px; font-size: 13px; cursor: pointer; display: grid; place-items: center; transition: transform 0.2s ease; }
+.chev-btn.open { transform: rotate(180deg); }
+.history-expand { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); }
+
 </style>
 </head>
 <body>
@@ -400,16 +406,63 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
             <option value="Highway">🛣️ Highway / Long</option>
             <option value="Mixed">🔀 Mixed Traffic</option>
             <option value="Eco">🌱 Eco Efficiency</option>
+            <option value="Free Roam">🧭 Free Roam</option>
+            <option value="Professional">💼 Professional</option>
+            <option value="Custom">✏️ Custom / Editable</option>
           </select>
         </div>
         <div>
           <label>Charging Source</label>
           <select id="chargeSource">
-            <option value="Home Grid">🔌 Home Grid</option>
-            <option value="Home Solar">☀️ Home Solar (Free)</option>
-            <option value="Public Fast">⚡ Public Fast Charger</option>
-            <option value="Office / Free">🏢 Office / Free</option>
+            <option value="Home Grid">🏠⚡ Home Grid</option>
+            <option value="Home Solar">☀️🔋 Home Solar (Free)</option>
+            <option value="Public Fast">🔌⚡ Public Charger</option>
+            <option value="Office / Free">🏢🔌 Office / Free</option>
           </select>
+        </div>
+      </div>
+
+      <div id="customTagBox" class="extra-box hidden">
+        <label for="rideCustomTag" style="margin-top:0">Custom / Editable Trip Label (Optional)</label>
+        <input id="rideCustomTag" list="customTagPresets" placeholder="e.g. Free Roam, Professional, Client Visit">
+        <datalist id="customTagPresets">
+          <option value="Free Roam">
+          <option value="Professional">
+          <option value="Client Visit">
+          <option value="Weekend Ride">
+        </datalist>
+      </div>
+
+      <div id="publicChargerBox" class="extra-box hidden">
+        <div class="toolbar" style="margin-bottom:4px">
+          <label style="margin:0">Public Charger Brand &amp; Rate</label>
+          <button type="button" class="btn" style="padding:3px 9px;font-size:11px" onclick="saveCurrentPublicCharger()">+ Save Brand</button>
+        </div>
+        <div class="row">
+          <div>
+            <label for="publicChargerCompany">Charger Company / Brand</label>
+            <input id="publicChargerCompany" list="savedPublicChargersList" placeholder="e.g. Zeon, Ather Grid, Tata Power">
+            <datalist id="savedPublicChargersList"></datalist>
+          </div>
+          <div>
+            <label for="publicChargerRate">Rate (₹ / unit)</label>
+            <input id="publicChargerRate" type="number" min="0" step="0.01" placeholder="e.g. 30">
+          </div>
+        </div>
+      </div>
+
+      <div class="extra-box">
+        <label style="margin-top:0">Optional Person &amp; Reimbursement</label>
+        <div class="row">
+          <div>
+            <label for="ridePerson">Person / Contact</label>
+            <input id="ridePerson" list="savedPersonsList" placeholder="e.g. Free Roam contact or name">
+            <datalist id="savedPersonsList"></datalist>
+          </div>
+          <div>
+            <label for="rideAmountReceived">Amount Received (₹)</label>
+            <input id="rideAmountReceived" type="number" min="0" step="0.01" placeholder="0.00">
+          </div>
         </div>
       </div>
 
@@ -721,6 +774,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <div><label>Vehicle Name</label><input id="profileName" disabled></div>
     <div><label>Registration No.</label><input id="profileReg" disabled></div>
     <div><label>Starting / Base Odo (km)</label><input id="profileBaseOdo" type="number" min="0" step="1" disabled></div>
+    <div><label>Current Odo (km — sets base)</label><input id="profileCurrentOdo" type="number" min="0" step="1" disabled></div>
     <div><label>Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1" disabled></div>
     <div><label>Battery (kWh)</label><input id="batteryCapacity" type="number" min="0.1" step=".1" disabled></div>
     <div><label>Max Range (km)</label><input id="maxRange" type="number" min="1" step="1" disabled></div>
@@ -751,8 +805,8 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   <button data-tab="profile"><b>♙</b>Profile</button>
 </div>
 
-<script src="app.js?v=8.5.5"></script>
-<script type="module" src="firebase-sync.js?v=8.5.5"></script>
+<script src="app.js?v=8.6.0"></script>
+<script type="module" src="firebase-sync.js?v=8.6.0"></script>
 
 <div id="vehiclePickerModal" class="hidden exit-backdrop" style="z-index:1000;">
   <div class="card" style="width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;">
