@@ -807,14 +807,21 @@ function vehicleRideRows(vehicle) {
     const electricRate = Math.max(0, Number(r.electricRate ?? vehicle.electricRate) || 0);
     const petrolMileage = Number(vehicle.petrolMileage) || 0;
     const petrolRate = Math.max(0, Number(r.petrolRate ?? vehicle.petrolRate) || 0);
-    const cost = (r.chargeSource === 'Home Solar' || r.chargeSource === 'Office / Free') ? 0 : energy * electricRate;
+    const cost = getRideCost(r);
+    const amountReceived = Math.max(0, Number(r.amountReceived) || 0);
     const petrol = petrolMileage > 0 ? dist / petrolMileage * petrolRate : 0;
-    return { vehicle, r, date: String(r.date || ''), month: monthKey(r.date), year: String(r.date || '').slice(0, 4), dist, energy, electricRate, cost, petrol, saved: petrolMileage > 0 ? petrol - cost : null, eff: energy > 0 ? dist / energy : 0, tag: r.tag || 'City' };
+    return { vehicle, r, date: String(r.date || ''), month: monthKey(r.date), year: String(r.date || '').slice(0, 4), dist, energy, electricRate, cost, amountReceived, petrol, saved: petrolMileage > 0 ? petrol - cost : null, eff: energy > 0 ? dist / energy : 0, tag: r.tag || 'City' };
   });
 }
 function sumRows(rows) {
-  const out = { rides: rows.length, dist: 0, energy: 0, cost: 0, petrol: 0, saved: 0 };
-  rows.forEach(x => { out.dist += x.dist; out.energy += x.energy; out.cost += x.cost; if (Number(x.vehicle.petrolMileage) > 0) { out.petrol += x.petrol; out.saved += x.saved; } });
+  const out = { rides: rows.length, dist: 0, energy: 0, cost: 0, petrol: 0, saved: 0, received: 0 };
+  rows.forEach(x => {
+    out.dist += x.dist;
+    out.energy += x.energy;
+    out.cost += x.cost;
+    out.received += (Number(x.amountReceived) || Number(x.r?.amountReceived) || 0);
+    if (Number(x.vehicle.petrolMileage) > 0) { out.petrol += x.petrol; out.saved += x.saved; }
+  });
   out.eff = out.energy > 0 ? out.dist / out.energy : 0;
   return out;
 }
@@ -864,6 +871,7 @@ function renderStats() {
   $('statMonthEfficiency').textContent = fmtEfficiency(month.eff);
   $('statMonthRides').textContent = String(month.rides);
   $('statSavings').textContent = fmt(month.saved);
+  if ($('statMonthReceived')) $('statMonthReceived').textContent = fmt(month.received);
 
   $('statYearDistance').textContent = yr.dist.toFixed(1) + ' km';
   $('statYearEnergy').textContent = yr.energy.toFixed(2) + ' kWh';
@@ -871,6 +879,7 @@ function renderStats() {
   $('statYearEfficiency').textContent = fmtEfficiency(yr.eff);
   $('statYearPetrol').textContent = fmt(yr.petrol);
   $('statYearSavings').textContent = fmt(yr.saved);
+  if ($('statYearReceived')) $('statYearReceived').textContent = fmt(yr.received);
 
   const sortedRides = sorted();
   const validRides = sortedRides.filter(r => (Number(r.bFrom) - Number(r.bTo)) >= 30 && Number(r.odo) > 0);
@@ -980,8 +989,9 @@ function buildStatsPdf(period) {
       <td class="num">${fmtTrim(petrolSaved)}</td>
       <td class="num">${fmtTrim(elecCost)}</td>
       <td class="num">${fmtTrim(netSavings)}</td>
-      <td>${esc(x.r.customTag || x.r.publicChargerCompany || '')}</td>
-      <td>${esc(Number(x.r.amountReceived) > 0 ? '₹' + fmtTrim(Number(x.r.amountReceived)) : '')}</td>
+      <td>${esc(x.r.chargeSource === 'Public Fast' ? (x.r.publicChargerCompany || 'Public') : (x.r.chargeSource || ''))}</td>
+      <td>${esc(x.r.customTag || '')}</td>
+      <td class="num">${esc(Number(x.r.amountReceived) > 0 ? '₹' + fmtTrim(Number(x.r.amountReceived)) : '')}</td>
     </tr>`;
   }).join('');
 
@@ -990,6 +1000,8 @@ function buildStatsPdf(period) {
   const totalDistPeriod = Math.round(periodSummary.dist).toLocaleString('en-IN');
   const totalNetSoFar = totalSummary.saved.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const totalNetPeriod = periodSummary.saved.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const totalReceivedSoFar = totalSummary.received.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const totalReceivedPeriod = periodSummary.received.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   w.document.write(`<!doctype html>
 <html>
@@ -1004,7 +1016,8 @@ function buildStatsPdf(period) {
   .colhead th { background: #f3f7f5; color: #111827; text-align: left; font-weight: 700; font-size: 11px; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .avg-row td { background: #f9fafb; font-weight: 700; border-top: 2px solid #2f6b55; border-bottom: 2px solid #2f6b55; }
-  .summary-table { width: 42%; min-width: 300px; margin-top: 14px; }
+  .summary-wrap { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; margin-top: 14px; }
+  .summary-table { flex: 1 1 320px; width: auto; min-width: 280px; margin-top: 0; }
   .summary-table td:first-child { font-weight: 600; color: #1f2937; }
   .summary-table td:last-child { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
   @media print { body { padding: 8px; } }
@@ -1014,62 +1027,95 @@ function buildStatsPdf(period) {
   <table>
     <thead>
       <tr class="bar">
-        <th colspan="12">Data Log: ${esc(periodLabel)}</th>
+        <th colspan="13">Data Log: ${esc(periodLabel)}</th>
       </tr>
       <tr class="colhead">
-        <th style="width:6%">S.No.</th>
-        <th style="width:13%">Battery Used % (Range)</th>
-        <th style="width:11%">Battery Used % (Percentage)</th>
-        <th style="width:9%">Distance (km)</th>
-        <th style="width:10%">Odometer (km)</th>
-        <th style="width:9%">Avg km/%</th>
-        <th style="width:9%">Units Used</th>
-        <th style="width:10%">Petrol Saved (₹)</th>
-        <th style="width:10%">Electricity Cost (₹)</th>
-        <th style="width:10%">Net Savings (₹)</th>
-        <th style="width:12%">Charger / Mode</th>
-        <th style="width:12%">Person / Amt</th>
+        <th style="width:5%">S.No.</th>
+        <th style="width:11%">Battery % (Range)</th>
+        <th style="width:9%">Used %</th>
+        <th style="width:8%">Dist (km)</th>
+        <th style="width:9%">Odo (km)</th>
+        <th style="width:8%">Avg km/%</th>
+        <th style="width:8%">Units</th>
+        <th style="width:9%">Petrol (₹)</th>
+        <th style="width:9%">Power (₹)</th>
+        <th style="width:9%">Savings (₹)</th>
+        <th style="width:8%">Charger</th>
+        <th style="width:8%">Label</th>
+        <th style="width:8%">Received</th>
       </tr>
     </thead>
     <tbody>
-      ${entries || '<tr><td colspan="12" style="text-align:center;color:#6b7280">No records for this period.</td></tr>'}
+      ${entries || '<tr><td colspan="13" style="text-align:center;color:#6b7280">No records for this period.</td></tr>'}
       <tr class="avg-row">
         <td colspan="5"></td>
         <td class="num">${overallAvgKmPct}</td>
-        <td colspan="6"></td>
+        <td colspan="7"></td>
       </tr>
     </tbody>
   </table>
 
-  <table class="summary-table">
-    <thead>
-      <tr class="bar">
-        <th colspan="2">Summary Statistics</th>
-      </tr>
-      <tr class="colhead">
-        <th>Metric</th>
-        <th style="text-align:right">Value</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Total Distance Covered So Far</td>
-        <td>${totalDistSoFar} km</td>
-      </tr>
-      <tr>
-        <td>Total Distance Covered ${thisPeriodName}</td>
-        <td>${totalDistPeriod} km</td>
-      </tr>
-      <tr>
-        <td>Total Net Savings So Far (₹)</td>
-        <td>₹ ${totalNetSoFar}</td>
-      </tr>
-      <tr>
-        <td>Total Net Savings ${thisPeriodName} (₹)</td>
-        <td>₹ ${totalNetPeriod}</td>
-      </tr>
-    </tbody>
-  </table>
+  <div class="summary-wrap">
+    <table class="summary-table">
+      <thead>
+        <tr class="bar">
+          <th colspan="2">Summary Statistics</th>
+        </tr>
+        <tr class="colhead">
+          <th>Metric</th>
+          <th style="text-align:right">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Total Distance Covered So Far</td>
+          <td>${totalDistSoFar} km</td>
+        </tr>
+        <tr>
+          <td>Total Distance Covered ${thisPeriodName}</td>
+          <td>${totalDistPeriod} km</td>
+        </tr>
+        <tr>
+          <td>Total Net Savings So Far (₹)</td>
+          <td>₹ ${totalNetSoFar}</td>
+        </tr>
+        <tr>
+          <td>Total Net Savings ${thisPeriodName} (₹)</td>
+          <td>₹ ${totalNetPeriod}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <table class="summary-table">
+      <thead>
+        <tr class="bar">
+          <th colspan="2">Amount Received &amp; Extra</th>
+        </tr>
+        <tr class="colhead">
+          <th>Metric</th>
+          <th style="text-align:right">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Total Received So Far (₹)</td>
+          <td>₹ ${totalReceivedSoFar}</td>
+        </tr>
+        <tr>
+          <td>Total Received ${thisPeriodName} (₹)</td>
+          <td>₹ ${totalReceivedPeriod}</td>
+        </tr>
+        <tr>
+          <td>Electricity Cost ${thisPeriodName} (₹)</td>
+          <td>₹ ${periodSummary.cost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        </tr>
+        <tr>
+          <td>Net After Received ${thisPeriodName} (₹)</td>
+          <td>₹ ${(periodSummary.saved + periodSummary.received).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <script>window.addEventListener('load', () => setTimeout(() => window.print(), 150));<\/script>
 </body>
