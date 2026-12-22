@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b2239">
 <link rel="manifest" href="manifest.json">
-<title>RideLog — v8.5</title>
+<title>RideLog — v8.7</title>
 <style>
 :root {
   --bg: #eef6fc;
@@ -402,69 +402,23 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
         <div>
           <label>Trip Category</label>
           <select id="rideTag">
-            <option value="City">🏙️ City / Commute</option>
-            <option value="Highway">🛣️ Highway / Long</option>
-            <option value="Mixed">🔀 Mixed Traffic</option>
-            <option value="Eco">🌱 Eco Efficiency</option>
-            <option value="Free Roam">🧭 Free Roam</option>
-            <option value="Professional">💼 Professional</option>
-            <option value="Custom">✏️ Custom / Editable</option>
+            <option value="City">🏙 City/Commute</option>
+            <option value="Highway">🛣 Highway/Long</option>
+            <option value="Mixed">🔀 Mixed</option>
           </select>
         </div>
         <div>
           <label>Charging Source</label>
           <select id="chargeSource">
-            <option value="Home Grid">🏠⚡ Home Grid</option>
-            <option value="Home Solar">☀️🔋 Home Solar (Free)</option>
-            <option value="Public Fast">🔌⚡ Public Charger</option>
-            <option value="Office / Free">🏢🔌 Office / Free</option>
+            <option value="Home Grid">🏠 Home</option>
+            <option value="Office / Free">🏢 Office</option>
+            <option value="Home Solar">☀️ Solar</option>
+            <option value="Public Fast">⚡ Public</option>
           </select>
         </div>
       </div>
 
-      <div id="customTagBox" class="extra-box hidden">
-        <label for="rideCustomTag" style="margin-top:0">Custom / Editable Trip Label (Optional)</label>
-        <input id="rideCustomTag" list="customTagPresets" placeholder="e.g. Free Roam, Professional, Client Visit">
-        <datalist id="customTagPresets">
-          <option value="Free Roam">
-          <option value="Professional">
-          <option value="Client Visit">
-          <option value="Weekend Ride">
-        </datalist>
-      </div>
 
-      <div id="publicChargerBox" class="extra-box hidden">
-        <div class="toolbar" style="margin-bottom:4px">
-          <label style="margin:0">Public Charger Brand &amp; Rate</label>
-          <button type="button" class="btn" style="padding:3px 9px;font-size:11px" onclick="saveCurrentPublicCharger()">+ Save Brand</button>
-        </div>
-        <div class="row">
-          <div>
-            <label for="publicChargerCompany">Charger Company / Brand</label>
-            <input id="publicChargerCompany" list="savedPublicChargersList" placeholder="e.g. Zeon, Ather Grid, Tata Power">
-            <datalist id="savedPublicChargersList"></datalist>
-          </div>
-          <div>
-            <label for="publicChargerRate">Rate (₹ / unit)</label>
-            <input id="publicChargerRate" type="number" min="0" step="0.01" placeholder="e.g. 30">
-          </div>
-        </div>
-      </div>
-
-      <div class="extra-box">
-        <label style="margin-top:0">Optional Person &amp; Reimbursement</label>
-        <div class="row">
-          <div>
-            <label for="ridePerson">Person / Contact</label>
-            <input id="ridePerson" list="savedPersonsList" placeholder="e.g. Free Roam contact or name">
-            <datalist id="savedPersonsList"></datalist>
-          </div>
-          <div>
-            <label for="rideAmountReceived">Amount Received (₹)</label>
-            <input id="rideAmountReceived" type="number" min="0" step="0.01" placeholder="0.00">
-          </div>
-        </div>
-      </div>
 
       <div class="row">
         <div>
@@ -515,12 +469,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
       <label>Estimated electricity used (kWh)</label>
       <input id="energy" type="number" min="0" step=".01" readonly style="background:var(--soft)">
 
-      <label>Trip Route / Locations (Optional)</label>
-      <div class="row">
-        <input id="rideStartLoc" placeholder="Start (e.g. Villupuram)">
-        <input id="rideEndLoc" placeholder="Destination (e.g. Pondicherry)">
-      </div>
-
       <div class="row" style="margin-top:10px">
         <div>
           <label>Fuel Price (₹/L) <button type="button" class="iconbtn" onclick="editRates()">✎</button></label>
@@ -532,8 +480,17 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
         </div>
       </div>
 
-      <label>Notes (optional)</label>
-      <input id="rideNotes" maxlength="160" placeholder="e.g., City trip, ECO mode, Fast charger">
+      <div class="row" style="margin-top:10px">
+        <div>
+          <label for="rideCustomTag">Label / Reason (Optional)</label>
+          <input id="rideCustomTag" list="savedCustomTagsList" placeholder="e.g. Free Roam, Hospital, Temple">
+          <datalist id="savedCustomTagsList"></datalist>
+        </div>
+        <div>
+          <label for="rideAmountReceived">Amount Received (Optional)</label>
+          <input id="rideAmountReceived" type="number" min="0" step="0.01" placeholder="0.00">
+        </div>
+      </div>
 
       <button class="primary" type="submit" id="rideSave" style="width:100%;margin-top:14px">Save Ride</button>
       <button class="btn hidden" type="button" id="rideCancel" style="width:100%;margin-top:8px">Cancel Edit</button>
@@ -689,18 +646,8 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <div class="metric"><small>Previous Ride Realized</small><strong id="batteryPrevRange">—</strong></div>
   </div>
 
-  <h3 style="margin-top:22px">Long-Term Savings Calculator</h3>
-  <div class="card" style="background:var(--soft);border:1px solid var(--line);padding:14px">
-    <div class="row">
-      <div><label>Petrol Price (₹/L)</label><input id="calcPetrolPrice" type="number" value="105" step="0.5"></div>
-      <div><label>Petrol Mileage (km/L)</label><input id="calcPetrolMileage" type="number" value="40" step="1"></div>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <div><label>Target Distance (km)</label><input id="calcProjectedKm" type="number" value="10000" step="500"></div>
-      <div><label>Electricity Tariff (₹/kWh)</label><input id="calcPowerTariff" type="number" value="8.5" step="0.1"></div>
-    </div>
-    <div id="longTermSavingsResults" style="margin-top:14px"></div>
-  </div>
+  <h3 style="margin-top:22px">Label Circles (km &amp; Amount Received)</h3>
+  <div id="customLabelCircles" class="month-circles-wrap"></div>
 
   <h3 style="margin-top:22px">Category Efficiency Breakdown</h3>
   <div id="categoryBreakdown" class="muted">No category data yet.</div>
@@ -847,6 +794,30 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <div class="actions" style="margin-top:18px;justify-content:flex-end">
       <button type="button" class="btn" id="confirmDiscardNo">No</button>
       <button type="button" class="btn-danger" id="confirmDiscardYes">Yes, Discard</button>
+    </div>
+  </div>
+</div>
+
+<div id="publicChargerModal" class="hidden exit-backdrop">
+  <div class="exit-box">
+    <h3 style="margin:0 0 6px">Public Charger</h3>
+    <div class="muted" style="margin-bottom:12px">Enter Brand and either Price per unit or Cost of this charging.</div>
+    <label for="publicChargerCompany">Brand</label>
+    <input id="publicChargerCompany" list="savedPublicChargersList" placeholder="e.g. Zeon">
+    <datalist id="savedPublicChargersList"></datalist>
+    <div class="row">
+      <div>
+        <label for="publicChargerRate">Price per unit (₹)</label>
+        <input id="publicChargerRate" type="number" min="0" step="0.01" placeholder="e.g. 30">
+      </div>
+      <div>
+        <label for="publicChargerFlatCost">Cost of this charging (₹)</label>
+        <input id="publicChargerFlatCost" type="number" min="0" step="0.01" placeholder="Optional">
+      </div>
+    </div>
+    <div class="actions" style="margin-top:16px;justify-content:flex-end">
+      <button type="button" class="btn" onclick="saveCurrentPublicCharger()">Save Brand</button>
+      <button type="button" class="primary" onclick="closePublicChargerModal()">Done</button>
     </div>
   </div>
 </div>

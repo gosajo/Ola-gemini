@@ -19,10 +19,11 @@ const blankVehicle = (name, reg = '', baseOdo = 0) => ({
 });
 
 let db = JSON.parse(localStorage.getItem(KEY) || 'null');
-if (!db) db = { profileName: 'Gowtham', mobile: '', vehicles: [blankVehicle('Ola S1 X')], selected: null, theme: 'light', savedChargers: [{ name: 'Zeon', rate: 30 }], savedContacts: [] };
+if (!db) db = { profileName: 'Gowtham', mobile: '', vehicles: [blankVehicle('Ola S1 X')], selected: null, theme: 'light', savedChargers: [{ name: 'Zeon', rate: 30 }], savedContacts: [], savedCustomTags: [] };
 if (!db.profileName) db.profileName = 'Gowtham';
 if (!Array.isArray(db.savedChargers)) db.savedChargers = [{ name: 'Zeon', rate: 30 }];
 if (!Array.isArray(db.savedContacts)) db.savedContacts = [];
+if (!Array.isArray(db.savedCustomTags)) db.savedCustomTags = [];
 if (!db.vehicles?.length) db.vehicles = [blankVehicle('Ola S1 X')];
 db.vehicles.forEach(x => {
   x.baseOdo = Math.max(0, Number(x.baseOdo) || 0);
@@ -226,8 +227,9 @@ function latestRide() {
 function getRideCost(r) {
   const energy = Number(r.energy) || 0;
   if (r.chargeSource === 'Home Solar' || r.chargeSource === 'Office / Free') return 0;
-  if (r.chargeSource === 'Public Fast' && Number(r.publicChargerRate) > 0) {
-    return energy * Number(r.publicChargerRate);
+  if (r.chargeSource === 'Public Fast') {
+    if (Number(r.publicChargerFlatCost) > 0) return Number(r.publicChargerFlatCost);
+    if (Number(r.publicChargerRate) > 0) return energy * Number(r.publicChargerRate);
   }
   const rate = Number(r.electricRate) || Number(v().electricRate) || 0;
   return energy * rate;
@@ -341,8 +343,10 @@ function previewCalc() {
   const energy = estimatedEnergy(val('batteryFrom'), val('batteryTo'));
   const rate = val('electricRate');
   const src = $('chargeSource').value;
+  const flatCost = Number($('publicChargerFlatCost')?.value) || 0;
   const pubRate = Number($('publicChargerRate')?.value) || 0;
   const cRate = (src === 'Home Solar' || src === 'Office / Free') ? 0 : (src === 'Public Fast' && pubRate > 0 ? pubRate : rate);
+  const calcTotalCost = (src === 'Public Fast' && flatCost > 0) ? flatCost : (energy * cRate);
   const bFrom = Math.round(val('batteryFrom'));
   const bTo = Math.round(val('batteryTo'));
   $('energy').value = energy.toFixed(2);
@@ -354,15 +358,17 @@ function previewCalc() {
   }
   $('calcDistance').textContent = distance >= 0 ? distance + ' km' : 'Check odometer';
   $('calcEfficiency').textContent = energy > 0 && distance >= 0 ? (distance / energy).toFixed(2) + ' km/kWh' : '—';
-  $('calcCost').textContent = fmt(energy * cRate);
-  $('calcCostKm').textContent = distance > 0 ? fmt(energy * cRate / distance) : '—';
+  $('calcCost').textContent = fmt(calcTotalCost);
+  $('calcCostKm').textContent = distance > 0 ? fmt(calcTotalCost / distance) : '—';
 }
 
+let lastChargeSource = 'Home Grid';
 function syncRideExtraVisibility() {
-  const src = $('chargeSource')?.value;
-  $('publicChargerBox')?.classList.toggle('hidden', src !== 'Public Fast');
-  const tag = $('rideTag')?.value;
-  $('customTagBox')?.classList.toggle('hidden', !(tag === 'Free Roam' || tag === 'Professional' || tag === 'Custom'));
+  const src = $('chargeSource')?.value || 'Home Grid';
+  if (src === 'Public Fast' && lastChargeSource !== 'Public Fast') {
+    $('publicChargerModal')?.classList.remove('hidden');
+  }
+  lastChargeSource = src;
   if (src === 'Public Fast' && $('publicChargerCompany')) {
     const match = (db.savedChargers || []).find(c => c.name.toLowerCase() === $('publicChargerCompany').value.trim().toLowerCase());
     if (match && (!$('publicChargerRate').value || Number($('publicChargerRate').value) === 0)) {
@@ -370,11 +376,17 @@ function syncRideExtraVisibility() {
     }
   }
 }
+window.closePublicChargerModal = () => {
+  $('publicChargerModal')?.classList.add('hidden');
+  previewCalc();
+};
 function renderChargerAndContactLists() {
   const dl = $('savedPublicChargersList');
   if (dl) dl.innerHTML = (db.savedChargers || []).map(c => `<option value="${esc(c.name)}"></option>`).join('');
   const cl = $('savedPersonsList');
   if (cl) cl.innerHTML = (db.savedContacts || []).map(p => `<option value="${esc(p)}"></option>`).join('');
+  const tl = $('savedCustomTagsList');
+  if (tl) tl.innerHTML = (db.savedCustomTags || []).map(t => `<option value="${esc(t)}"></option>`).join('');
 }
 window.saveCurrentPublicCharger = () => {
   const name = ($('publicChargerCompany')?.value || '').trim();
@@ -814,16 +826,33 @@ function aggregateFor(vehicles, filter) {
 }
 const fmtEfficiency = n => n > 0 ? n.toFixed(2) + ' km/kWh' : '—';
 
-function renderLongTermSavings() {
-  const pPrice = val('calcPetrolPrice') || 105, pMil = val('calcPetrolMileage') || 40, dist = val('calcProjectedKm') || 10000, tariff = val('calcPowerTariff') || 8.5;
-  const petrolCost = (dist / pMil) * pPrice, olaCost = (dist / 35) * tariff, punchCost = (dist / 7.5) * tariff;
-  $('longTermSavingsResults').innerHTML = `<div style="overflow-x:auto"><table><thead><tr><th>Vehicle / Mode</th><th>Distance</th><th>Cost</th><th>Savings</th></tr></thead><tbody>
-    <tr><td><b>Petrol</b></td><td>${dist.toLocaleString()} km</td><td>${fmt(petrolCost)}</td><td>—</td></tr>
-    <tr><td><b>Ola S1 X</b></td><td>${dist.toLocaleString()} km</td><td>${fmt(olaCost)}</td><td><b style="color:var(--accent-strong)">${fmt(petrolCost - olaCost)}</b></td></tr>
-    <tr><td><b>Tata Punch EV</b></td><td>${dist.toLocaleString()} km</td><td>${fmt(punchCost)}</td><td><b style="color:var(--accent-strong)">${fmt(petrolCost - punchCost)}</b></td></tr>
-  </tbody></table></div>`;
+function renderCustomLabelCircles(rows) {
+  const box = $('customLabelCircles');
+  if (!box) return;
+  const map = new Map();
+  (rows || []).forEach(x => {
+    const raw = String(x.r?.customTag || '').trim();
+    if (!raw) return;
+    const key = raw.toLowerCase();
+    const cur = map.get(key) || { label: raw, dist: 0, amt: 0, count: 0 };
+    cur.dist += Number(x.dist) || 0;
+    cur.amt += Number(x.r?.amountReceived) || 0;
+    cur.count += 1;
+    map.set(key, cur);
+  });
+  const items = [...map.values()];
+  if (!items.length) {
+    box.innerHTML = '<div class="muted">No custom label entries yet.</div>';
+    return;
+  }
+  box.innerHTML = items.map(it => `
+    <div class="month-circle-item">
+      <div class="month-badge-circle">${esc(it.label.slice(0, 6))}</div>
+      <div class="month-circle-reading">${esc(it.label)}</div>
+      <div class="month-circle-sub">${it.dist.toFixed(1)} km · ${fmt(it.amt)} (${it.count})</div>
+    </div>
+  `).join('');
 }
-['calcPetrolPrice', 'calcPetrolMileage', 'calcProjectedKm', 'calcPowerTariff'].forEach(id => $(id).addEventListener('input', renderLongTermSavings));
 
 function renderStats() {
   const m = $('statsMonth').value || new Date().toISOString().slice(0, 7);
@@ -871,7 +900,7 @@ function renderStats() {
     $('batteryPrevRange').textContent = '—';
   }
 
-  renderLongTermSavings();
+  renderCustomLabelCircles(yr.rows);
   $('categoryBreakdown').innerHTML = `<div class="grid">${['City', 'Highway', 'Mixed', 'Eco'].map(t => {
     const tr = aggregateFor(vehicles, x => x.year === year && x.tag === t);
     return `<div class="metric"><small>${esc(t)}</small><strong>${tr.dist.toFixed(1)} km · ${fmtEfficiency(tr.eff)}</strong></div>`;
@@ -953,8 +982,8 @@ function buildStatsPdf(period) {
       <td class="num">${fmtTrim(petrolSaved)}</td>
       <td class="num">${fmtTrim(elecCost)}</td>
       <td class="num">${fmtTrim(netSavings)}</td>
-      <td>${esc(x.r.publicChargerCompany || x.r.customTag || x.r.tag || x.r.chargeSource || 'Home Grid')}</td>
-      <td>${esc((x.r.person ? x.r.person : '') + (Number(x.r.amountReceived) > 0 ? (x.r.person ? ' · ₹' : '₹') + fmtTrim(Number(x.r.amountReceived)) : '') || '—')}</td>
+      <td>${esc(x.r.customTag || x.r.publicChargerCompany || '')}</td>
+      <td>${esc(Number(x.r.amountReceived) > 0 ? '₹' + fmtTrim(Number(x.r.amountReceived)) : '')}</td>
     </tr>`;
   }).join('');
 
