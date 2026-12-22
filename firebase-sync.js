@@ -16,12 +16,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCiPyOqTRr229Bc1nYzkjl5u9Y7cf3jjeg",
-  authDomain: "ola-gemini.firebaseapp.com",
-  projectId: "ola-gemini",
-  storageBucket: "ola-gemini.firebasestorage.app",
-  messagingSenderId: "743200372844",
-  appId: "1:743200372844:web:42785b2896cf94c5004049"
+  apiKey: "AIzaSyDzRnm7jiAu6pfaKthhj4lu4eHIK-8bKzM",
+  authDomain: "ridelog-cloud.firebaseapp.com",
+  projectId: "ridelog-cloud",
+  storageBucket: "ridelog-cloud.firebasestorage.app",
+  messagingSenderId: "16031252526",
+  appId: "1:16031252526:web:5a8e51f5c4c91c39c9dfbf"
 };
 
 const DB_KEY = "ridelog_v2";
@@ -131,10 +131,6 @@ window.RideLogCloud = {
     return res;
   },
   async logout() {
-    const meta = readMeta();
-    if (meta.dirty && auth.currentUser) {
-      await this.pushState();
-    }
     await signOut(auth);
     setSyncStatus("Signed out (local progress kept on this device)");
   },
@@ -154,8 +150,7 @@ window.RideLogCloud = {
           setSyncStatus("Connected — no local or cloud data yet.");
           return null;
         }
-        setSyncStatus("Connected — uploading local progress...");
-        await this.pushState(localData);
+        setSyncStatus("Connected — no cloud copy yet. Tap Sync Now to save this device's data.");
         return localData;
       }
 
@@ -192,38 +187,75 @@ window.RideLogCloud = {
   },
   async pushState(payload) {
     const base = payload || window.db || getLocalDb();
-    if (!base) {
-      setSyncStatus("Nothing to sync yet.");
-      return false;
-    }
-    const meta = readMeta();
-    const nextRev = Math.max(Number(base?.__meta?.rev || 0), Number(meta.rev || 0)) + 1;
-    const stamped = stampPayload(base, nextRev);
-
-    window.db = stamped;
-    saveLocalDb(stamped);
-
+    if (!base) { setSyncStatus("Nothing to sync yet."); return false; }
     const user = auth.currentUser;
     if (!user) {
-      writeMeta({ dirty: false, rev: nextRev, syncedRev: nextRev, lastSavedLocalAt: new Date().toISOString() });
-      setSyncStatus("Saved locally (sign in to sync to cloud)");
-      return true;
+      // Save & Exit must still protect data when the user is offline or signed out.
+      try {
+        const localStamp = stampPayload(base, Math.max(Number(base?.__meta?.rev || 0), Number(readMeta().rev || 0)) + 1);
+        saveLocalDb(localStamp);
+        writeMeta({ dirty: false, rev: localStamp.__meta.rev, syncedRev: localStamp.__meta.rev, lastSavedLocalAt: new Date().toISOString() });
+        setSyncStatus("Saved on this device. Sign in and tap Sync Now to copy it to the cloud.");
+        return true;
+      } catch (err) { setSyncStatus("Local save failed — " + formatErr(err)); return false; }
     }
-
-    setSyncStatus("Syncing to cloud...");
+    const meta = readMeta();
+    setSyncStatus("Checking saved cloud data...");
     try {
+      const ref = doc(firestore, "users", user.uid, "state", "main");
+      const snap = await getDoc(ref);
+      let safeBase = JSON.parse(JSON.stringify(base));
+      if (snap.exists()) {
+        const remote = snap.data()?.payload;
+        if (remote && Array.isArray(remote.vehicles)) {
+          // Additive merge protects records that exist only on the other device.
+          const localVehicles = safeBase.vehicles || [];
+          const usedLocalIds = new Set();
+          for (const rv of remote.vehicles) {
+            let lv = localVehicles.find(x => x.id === rv.id);
+            if (!lv) {
+              const remoteReg = String(rv.reg || '').trim().toUpperCase();
+              const remoteName = String(rv.name || '').trim().toLowerCase();
+              lv = localVehicles.find(x => !usedLocalIds.has(x.id) && (
+                (remoteReg && String(x.reg || '').trim().toUpperCase() === remoteReg) ||
+                (!remoteReg && String(x.name || '').trim().toLowerCase() === remoteName)
+              ));
+            }
+            if (!lv) { localVehicles.push(rv); continue; }
+            usedLocalIds.add(lv.id);
+            const localIsBlank = !(lv.rides || []).length && !(lv.services || []).length && !Number(lv.baseOdo) && !String(lv.reg || '').trim();
+            if (localIsBlank) {
+              const at = localVehicles.indexOf(lv);
+              localVehicles[at] = rv;
+              if (safeBase.selected === lv.id) safeBase.selected = rv.id;
+              continue;
+            }
+            const mergeRecords = (localRows, remoteRows) => {
+              const map = new Map((remoteRows || []).map(x => [x.id, x]));
+              (localRows || []).forEach(x => map.set(x.id, x));
+              return [...map.values()];
+            };
+            lv.rides = mergeRecords(lv.rides, rv.rides);
+            lv.services = mergeRecords(lv.services, rv.services);
+          }
+          safeBase.vehicles = localVehicles;
+        }
+      }
+      const nextRev = Math.max(Number(safeBase?.__meta?.rev || 0), Number(meta.rev || 0), Number(snap.data()?.rev || 0)) + 1;
+      const stamped = stampPayload(safeBase, nextRev);
       const updatedAt = new Date().toISOString();
-      await setDoc(
-        doc(firestore, "users", user.uid, "state", "main"),
-        { payload: stamped, rev: nextRev, updatedAt },
-        { merge: true }
-      );
-      writeMeta({ dirty: false, rev: nextRev, syncedRev: nextRev, lastSyncedAt: updatedAt });
-      setSyncStatus("Synced at " + new Date().toLocaleTimeString());
+      // Persist locally first. If cloud write fails, never clear dirty state.
+      saveLocalDb(stamped);
+      window.db = stamped;
+      if (typeof window.applyMergedLocalDb === "function") window.applyMergedLocalDb(stamped);
+      await setDoc(ref, { payload: stamped, rev: nextRev, updatedAt }, { merge: true });
+      writeMeta({ dirty: false, rev: nextRev, syncedRev: nextRev, lastSyncedAt: updatedAt, lastError: null });
+      setSyncStatus("Synced successfully at " + new Date().toLocaleTimeString());
+      if (typeof window.applyCloudDb === "function") window.applyCloudDb(stamped);
       return true;
     } catch (err) {
-      writeMeta({ dirty: true, rev: nextRev, lastError: formatErr(err) });
-      setSyncStatus("Sync failed (local progress preserved) — " + formatErr(err));
+      writeMeta({ dirty: true, lastError: formatErr(err) });
+      setSyncStatus("Sync failed — local progress preserved. " + formatErr(err));
       return false;
     }
   }
@@ -239,7 +271,7 @@ onAuthStateChanged(auth, async (user) => {
     if (signedOutBox) signedOutBox.classList.add("hidden");
     if (signedInBox) signedInBox.classList.remove("hidden");
     if (emailLabel) emailLabel.textContent = user.email || "Signed in";
-    await window.RideLogCloud.pullState();
+    setSyncStatus("Signed in. Cloud data changes only when you tap Sync Now.");
   } else {
     if (signedOutBox) signedOutBox.classList.remove("hidden");
     if (signedInBox) signedInBox.classList.add("hidden");
@@ -260,13 +292,13 @@ document.addEventListener("DOMContentLoaded", () => {
     window.RideLogCloud.signInGoogle();
   });
   document.getElementById("cloudSyncNowBtn")?.addEventListener("click", () => {
-    window.RideLogCloud.pushState();
+    window.RideLogCloud.pushState().then(ok => { if (!ok) setSyncStatus("Not synced. Your local data is safe; retry after checking connection."); });
   });
   document.getElementById("cloudLogoutBtn")?.addEventListener("click", async () => {
     if (typeof window.requestExitGuard === "function") {
       const ok = await window.requestExitGuard("logout");
       if (!ok) return;
     }
-    window.RideLogCloud.logout();
+    await window.RideLogCloud.logout();
   });
 });
