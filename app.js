@@ -493,11 +493,11 @@ $('rideForm').onsubmit = e => {
     chargeSource: $('chargeSource').value,
     publicChargerCompany: ($('publicChargerCompany')?.value || '').trim(),
     publicChargerRate: Number($('publicChargerRate')?.value) || 0,
-    person: ($('ridePerson')?.value || '').trim(),
+    publicChargerFlatCost: Number($('publicChargerFlatCost')?.value) || 0,
     amountReceived: Number($('rideAmountReceived')?.value) || 0,
-    startLoc: $('rideStartLoc').value.trim(),
-    endLoc: $('rideEndLoc').value.trim(),
-    notes: $('rideNotes').value
+    startLoc: ($('rideStartLoc')?.value || '').trim(),
+    endLoc: ($('rideEndLoc')?.value || '').trim(),
+    notes: ($('rideNotes')?.value || '').trim()
   };
   if (r.chargeSource === 'Public Fast' && r.publicChargerCompany) {
     const rateVal = r.publicChargerRate || Number(v().electricRate) || 30;
@@ -505,9 +505,8 @@ $('rideForm').onsubmit = e => {
     if (ixC >= 0) db.savedChargers[ixC] = { name: r.publicChargerCompany, rate: rateVal };
     else db.savedChargers.push({ name: r.publicChargerCompany, rate: rateVal });
   }
-  const contactName = r.person || ((r.tag === 'Free Roam' || r.customTag.toLowerCase().includes('free roam')) ? (r.customTag || 'Free Roam') : '');
-  if (contactName && !db.savedContacts.some(p => p.toLowerCase() === contactName.toLowerCase())) {
-    db.savedContacts.push(contactName);
+  if (r.customTag && !db.savedCustomTags.some(t => t.toLowerCase() === r.customTag.toLowerCase())) {
+    db.savedCustomTags.push(r.customTag);
   }
   const ix = v().rides.findIndex(x => x.id === r.id);
   if (ix >= 0) v().rides[ix] = r; else v().rides.push(r);
@@ -533,7 +532,8 @@ function resetRide() {
   $('chargeSource').value = 'Home Grid';
   if ($('publicChargerCompany')) $('publicChargerCompany').value = '';
   if ($('publicChargerRate')) $('publicChargerRate').value = '';
-  if ($('ridePerson')) $('ridePerson').value = '';
+  if ($('publicChargerFlatCost')) $('publicChargerFlatCost').value = '';
+  lastChargeSource = 'Home Grid';
   if ($('rideAmountReceived')) $('rideAmountReceived').value = '';
   renderChargerAndContactLists();
   syncRideExtraVisibility();
@@ -660,12 +660,10 @@ window.editRide = id => {
   $('chargeSource').value = r.chargeSource || 'Home Grid';
   if ($('publicChargerCompany')) $('publicChargerCompany').value = r.publicChargerCompany || '';
   if ($('publicChargerRate')) $('publicChargerRate').value = r.publicChargerRate ? String(r.publicChargerRate) : '';
-  if ($('ridePerson')) $('ridePerson').value = r.person || '';
+  if ($('publicChargerFlatCost')) $('publicChargerFlatCost').value = r.publicChargerFlatCost ? String(r.publicChargerFlatCost) : '';
   if ($('rideAmountReceived')) $('rideAmountReceived').value = r.amountReceived ? String(r.amountReceived) : '';
+  lastChargeSource = r.chargeSource || 'Home Grid';
   syncRideExtraVisibility();
-  $('rideStartLoc').value = r.startLoc || '';
-  $('rideEndLoc').value = r.endLoc || '';
-  $('rideNotes').value = r.notes || '';
   $('rideFormTitle').textContent = 'Edit Ride Record';
   $('rideSave').textContent = 'Save Changes';
   $('rideCancel').classList.remove('hidden');
