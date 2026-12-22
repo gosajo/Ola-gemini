@@ -33,7 +33,7 @@ db.vehicles.forEach(x => {
 });
 if (!db.selected || !db.vehicles.some(vItem => vItem.id === db.selected)) db.selected = db.vehicles[0].id;
 
-let v = () => db.vehicles.find(x => x.id === db.selected) || db.vehicles[0];
+let v = () => (db && Array.isArray(db.vehicles) && (db.vehicles.find(x => x.id === db.selected) || db.vehicles[0])) || blankVehicle('Ola S1 X');
 window.db = db;
 
 function captureCleanSnapshot() {
@@ -66,17 +66,6 @@ window.applyCloudDb = nextDb => {
   window.db = db;
   if (!db.selected || !db.vehicles.some(x => x.id === db.selected)) db.selected = db.vehicles[0]?.id || null;
   captureCleanSnapshot();
-  initChargeDate();
-  renderAll();
-};
-
-// Refresh the visible app with a locally merged copy without marking it cloud-synced.
-window.applyMergedLocalDb = nextDb => {
-  if (!nextDb || !Array.isArray(nextDb.vehicles)) return;
-  db = nextDb;
-  if (!db.profileName) db.profileName = 'Gowtham';
-  window.db = db;
-  if (!db.selected || !db.vehicles.some(x => x.id === db.selected)) db.selected = db.vehicles[0]?.id || null;
   initChargeDate();
   renderAll();
 };
@@ -175,8 +164,7 @@ $('confirmDiscardYes').onclick = () => {
 $('exitSaveBtn').onclick = async () => {
   const act = pendingExitAction;
   const ok = await (window.RideLogCloud?.pushState?.() ?? Promise.resolve(true));
-  if (!ok) { alert('Save or cloud sync failed. Your local data is still preserved. Please retry Sync Now; RideLog will not exit yet.'); return; }
-  captureCleanSnapshot();
+  if (ok) captureCleanSnapshot();
   closeExitDialog();
   act?.resolve?.(true);
 };
@@ -318,7 +306,7 @@ function renderHome() {
   $('lastChargeDate').textContent = last ? formatReadableDate(last.date) : '—';
   $('homeChargeSource').textContent = last ? (last.chargeSource || 'Home Grid') : '—';
   $('homeChargeDelta').textContent = last ? `${bFrom}% → ${battery}%` : '—';
-  $('homeLastEff').textContent = last && Number(last.energy) > 0 ? `${Number(last.energy).toFixed(2)} kWh` : '—';
+  $('homeLastEff').textContent = last && Number(last.energy) > 0 ? `${(lastDist / Number(last.energy)).toFixed(2)} km/kWh` : '—';
   $('homeTripCategory').textContent = last ? (last.tag || 'City') : '—';
 
   $('homeOdo').textContent = odo ? Math.round(odo).toLocaleString() + ' km' : '— km';
@@ -331,7 +319,7 @@ function renderHome() {
 
   const now = new Date().toISOString().slice(0, 10);
   const due = v().services.filter(s => isServiceDue(s, odo, now));
-  const upcoming = v().services.find(s => s.kind === 'reminder' || s.atOdo || s.dueDate || s.everyKm || s.everyDays);
+  const upcoming = v().services.find(s => s.kind === 'reminder' || s.atOdo || s.dueDate);
   $('nextService').textContent = due.length
     ? due.map(s => (s.category || s.name) + ' · DUE').join(' | ')
     : (upcoming ? `${upcoming.category || upcoming.name} · ${upcoming.dueDate ? upcoming.dueDate : ''}${upcoming.atOdo ? ' @ ' + Number(upcoming.atOdo).toLocaleString() + ' km' : ''}` : 'No reminders set.');
@@ -541,7 +529,7 @@ function renderRides() {
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.odo) || 0) - (Number(a.odo) || 0))
     .filter(r => (r.date + ' ' + r.notes + ' ' + (r.tag || '') + ' ' + (r.chargeSource || '') + ' ' + (r.startLoc || '') + ' ' + (r.endLoc || '')).toLowerCase().includes(q));
   updateBulkControls(rs);
-  $('rideHistory').innerHTML = rs.length ? rs.map((r, entryNo) => {
+  $('rideHistory').innerHTML = rs.length ? rs.map(r => {
     const ix = chron.findIndex(x => x.id === r.id), d = ix >= 0 ? kmRide(r, ix) : 0;
     const cost = getRideCost(r);
     const routeInfo = (r.startLoc || r.endLoc) ? ` 📍 ${esc(r.startLoc || 'Start')} → ${esc(r.endLoc || 'End')}` : '';
@@ -551,7 +539,7 @@ function renderRides() {
         <div class="history-left">
           <input type="checkbox" class="ride-check" ${isChecked} onchange="toggleRideSelect('${r.id}',this.checked)">
           <div>
-            <b><span class="entry-number">${entryNo + 1}</span>${esc(r.date)} · ${Math.round(d)} km</b>${routeInfo}
+            <b>${esc(r.date)} · ${Math.round(d)} km</b>${routeInfo}
             <div style="margin-top:4px">
               <span class="pill tag">${esc(r.tag || 'City')}</span>
               <span class="pill tag">${esc(r.chargeSource || 'Home Grid')}</span>
@@ -622,16 +610,13 @@ window.setServiceMode = setServiceMode;
 $('serviceForm').onsubmit = e => {
   e.preventDefault();
   const mode = $('serviceMode').value;
-  const editId = $('serviceEditId').value;
-  let record;
   if (mode === 'expense') {
     const name = $('serviceExpenseName').value.trim();
-    const cost = Number($('serviceCost').value);
+    const cost = Number($('serviceCost').value) || 0;
     const date = $('serviceDate').value || new Date().toISOString().slice(0, 10);
     const time = $('serviceTime').value || new Date().toTimeString().slice(0, 5);
     if (!name) { alert('Enter an expense name (e.g. Tyre, Oil, Accessory).'); return; }
-    if (!Number.isFinite(cost) || cost < 0) { alert('Enter a valid amount.'); return; }
-    record = { id: editId || uid(), kind: 'expense', name, category: name, date, time, cost };
+    v().services.push({ id: uid(), kind: 'expense', name, category: name, date, time, cost });
   } else {
     const category = ($('reminderCategoryInput').value || '').trim() || 'Maintenance';
     const note = ($('reminderNote').value || '').trim();
@@ -639,63 +624,64 @@ $('serviceForm').onsubmit = e => {
     const atOdo = Number($('serviceAtOdo').value) || 0;
     const everyKm = Number($('serviceEveryKm').value) || 0;
     const everyDays = Number($('serviceEveryDays').value) || 0;
-    if (!dueDate && !atOdo && !everyKm) { alert('Set a target date or target odometer. A repeat interval can be added after setting its first target.'); return; }
-    record = { id: editId || uid(), kind: 'reminder', name: note ? `${category} — ${note}` : category, category, note, dueDate, atOdo, everyKm, everyDays, cost: 0 };
+    if (!dueDate && !atOdo && !everyKm) { alert('Set a target date, target odometer, or repeat km.'); return; }
+    v().services.push({ id: uid(), kind: 'reminder', name: note ? `${category} — ${note}` : category, category, note, dueDate, atOdo, everyKm, everyDays, cost: 0 });
   }
-  const index = v().services.findIndex(x => x.id === record.id);
-  if (index >= 0) v().services[index] = record; else v().services.push(record);
   persist(true);
-  $('serviceForm').reset(); $('serviceEditId').value = ''; $('serviceCancelEditBtn').classList.add('hidden');
+  $('serviceForm').reset();
   setServiceMode(mode);
-  $('serviceSubmitBtn').textContent = mode === 'reminder' ? 'Save Maintenance Reminder' : 'Save Maintenance Expense';
-  renderServices(); renderHome();
+  renderServices();
+  renderHome();
 };
 
 function renderServices() {
   const odo = currentOdo(), now = new Date().toISOString().slice(0, 10);
   const items = v().services || [];
   const totalMaintCost = items.reduce((acc, s) => acc + (Number(s.cost) || 0), 0);
-  const rides = sorted(); let dist = 0, powerCost = 0;
+  const rides = sorted();
+  let dist = 0, powerCost = 0;
   rides.forEach((r, i) => { dist += kmRide(r, i); powerCost += getRideCost(r); });
   const tcoKm = dist ? (powerCost + totalMaintCost) / dist : 0;
+
   $('totalServiceCost').textContent = fmt(totalMaintCost);
   $('totalTcoKm').textContent = dist ? fmt(tcoKm) : '—';
+
   const catTotals = {};
-  items.filter(s => (Number(s.cost) || 0) > 0).forEach(s => { const k = s.category || s.name || 'Expense'; catTotals[k] = (catTotals[k] || 0) + (Number(s.cost) || 0); });
-  $('expenseCategoryBreakdown').innerHTML = Object.keys(catTotals).length ? 'Spent by item: ' + Object.keys(catTotals).map(k => `<b>${esc(k)}:</b> ${fmt(catTotals[k])}`).join(' · ') : 'No expenses logged yet.';
-  const sortedItems = [...items].sort((a,b) => String(b.date || b.dueDate || '').localeCompare(String(a.date || a.dueDate || '')));
-  $('serviceHistory').innerHTML = sortedItems.length ? sortedItems.map((s, index) => {
-    const isReminder = s.kind === 'reminder' || Boolean(s.dueDate || s.atOdo || s.everyKm || s.everyDays);
+  items.filter(s => (Number(s.cost) || 0) > 0).forEach(s => {
+    const k = s.category || s.name || 'Expense';
+    catTotals[k] = (catTotals[k] || 0) + (Number(s.cost) || 0);
+  });
+  $('expenseCategoryBreakdown').innerHTML = Object.keys(catTotals).length
+    ? 'Spent by item: ' + Object.keys(catTotals).map(k => `<b>${esc(k)}:</b> ${fmt(catTotals[k])}`).join(' · ')
+    : 'No expenses logged yet.';
+
+  $('serviceHistory').innerHTML = items.length ? [...items].reverse().map(s => {
+    const isReminder = s.kind === 'reminder' || Boolean(s.dueDate || s.atOdo || s.everyKm);
     const due = isReminder && isServiceDue(s, odo, now);
     const kmLeft = s.atOdo ? Math.max(0, Math.round(Number(s.atOdo) - odo)) : null;
-    const dateLabel = isReminder ? (s.dueDate ? `Target date: ${esc(s.dueDate)}` : '') : `Recorded: ${esc(s.date || '—')} ${esc(s.time || '')}`;
     return `<div class="entry">
-      <div class="history-head"><div><b>${esc(s.name || s.category || 'Maintenance')}</b><span class="pill tag" style="margin-left:6px">${isReminder ? 'Reminder' : 'Expense'}</span></div>
-      <span class="pill ${due ? 'due' : (isReminder ? 'soon' : '')}">${due ? 'DUE NOW' : (isReminder ? 'Scheduled' : fmt(s.cost))}</span></div>
-      <div class="muted" style="margin-top:5px">${dateLabel}${s.atOdo ? ` · Odo: ${Number(s.atOdo).toLocaleString()} km${kmLeft !== null ? ` (${kmLeft} km left)` : ''}` : ''}${s.everyKm ? ` · Repeat: ${Number(s.everyKm).toLocaleString()} km` : ''}${s.everyDays ? ` · Every ${s.everyDays} days` : ''}${!isReminder ? ` · Amount: ${fmt(s.cost)}` : ''}</div>
-      <div class="service-edit-row">${isReminder ? `<button class="btn" onclick="markService('${s.id}')">Mark Done ✓</button>` : ''}<button class="btn" onclick="editService('${s.id}')">✎ Edit</button><button class="btn-danger" onclick="deleteService('${s.id}')">Delete</button></div>
+      <div class="history-head">
+        <div>
+          <b>${esc(s.name)}</b>
+          <span class="pill tag" style="margin-left:6px">${isReminder ? 'Reminder' : 'Expense'}</span>
+        </div>
+        <span class="pill ${due ? 'due' : (isReminder ? 'soon' : '')}">${due ? 'DUE NOW' : (isReminder ? 'Scheduled' : fmt(s.cost))}</span>
+      </div>
+      <div class="muted" style="margin-top:5px">
+        ${s.date ? `Date: ${esc(s.date)}${s.time ? ' · ' + esc(s.time) : ''}` : ''}
+        ${s.dueDate ? `Target Date: ${esc(s.dueDate)}` : ''}
+        ${s.atOdo ? `${s.dueDate ? ' · ' : ''}Target Odo: ${Number(s.atOdo).toLocaleString()} km (${kmLeft} km left)` : ''}
+        ${s.everyKm ? ` · Every ${Number(s.everyKm).toLocaleString()} km` : ''}
+        ${s.everyDays ? ` · Every ${s.everyDays} days` : ''}
+        ${!isReminder ? ` · Amount: ${fmt(s.cost)}` : ''}
+      </div>
+      <div class="actions">
+        ${isReminder ? `<button class="btn" onclick="markService('${s.id}')">Mark Done ✓</button>` : ''}
+        <button class="btn" onclick="deleteService('${s.id}')">Delete</button>
+      </div>
     </div>`;
   }).join('') : 'No expenses or reminders recorded.';
 }
-
-window.editService = id => {
-  const s = v().services.find(x => x.id === id); if (!s) return;
-  const mode = (s.kind === 'reminder' || s.dueDate || s.atOdo || s.everyKm || s.everyDays) ? 'reminder' : 'expense';
-  $('serviceForm').reset(); $('serviceEditId').value = s.id; setServiceMode(mode);
-  if (mode === 'expense') { $('serviceExpenseName').value = s.name || s.category || ''; $('serviceDate').value = s.date || ''; $('serviceTime').value = s.time || ''; $('serviceCost').value = Number(s.cost) || 0; }
-  else { $('reminderCategoryInput').value = s.category || s.name || 'Maintenance'; $('reminderNote').value = s.note || ''; $('serviceDueDate').value = s.dueDate || ''; $('serviceAtOdo').value = s.atOdo || ''; $('serviceEveryKm').value = s.everyKm || ''; $('serviceEveryDays').value = s.everyDays || ''; }
-  $('serviceSubmitBtn').textContent = mode === 'reminder' ? 'Update Reminder' : 'Update Expense';
-  $('serviceCancelEditBtn').classList.remove('hidden');
-  showTab('service'); $('serviceForm').scrollIntoView({behavior:'smooth',block:'start'});
-};
-
-$('serviceCancelEditBtn').onclick = () => {
-  const mode = $('serviceMode').value;
-  $('serviceForm').reset(); $('serviceEditId').value = '';
-  $('serviceCancelEditBtn').classList.add('hidden');
-  setServiceMode(mode);
-  $('serviceSubmitBtn').textContent = mode === 'reminder' ? 'Save Maintenance Reminder' : 'Save Maintenance Expense';
-};
 
 window.markService = id => {
   const s = v().services.find(x => x.id === id); if (!s) return;
@@ -973,6 +959,12 @@ function renderAll() {
   updateSyncBadges();
 }
 
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
-initChargeDate();
-renderAll();
+if ('serviceWorker' in navigator) window.addEventListener('load', () => {
+  navigator.serviceWorker.register('./sw.js').then(reg => reg.update()).catch(() => {});
+});
+try {
+  initChargeDate();
+  renderAll();
+} catch (err) {
+  console.error('RideLog init error:', err);
+}

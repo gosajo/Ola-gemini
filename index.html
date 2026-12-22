@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#087fbd">
+<meta name="theme-color" content="#0b2239">
 <link rel="manifest" href="manifest.json">
-<title>RideLog — v9.0</title>
+<title>RideLog — v8.5</title>
 <style>
 :root {
   --bg: #eef6fc;
@@ -15,10 +15,10 @@
   --ink: #0f2537;
   --muted: #4d6b82;
   --line: #c4dced;
-  --accent: #087fbd;
-  --accent-strong: #075985;
-  --accent-light: #67c8f5;
-  --accent2: #d9f0ff;
+  --accent: #0284c7;
+  --accent-strong: #0369a1;
+  --accent-light: #38bdf8;
+  --accent2: #d8effc;
   --teal: #0ea5e9;
   --teal-soft: #e0f2fe;
   --amber: #d97706;
@@ -28,7 +28,7 @@
   --violet: #2563eb;
   --violet-soft: #dbeafe;
   --danger: #dc2626;
-  --grad-hero: linear-gradient(135deg, #075985 0%, #0284c7 52%, #38bdf8 100%);
+  --grad-hero: linear-gradient(135deg, #0284c7 0%, #0ea5e9 55%, #38bdf8 100%);
   --grad-card: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(242,249,255,0.95) 100%);
   --shadow: 0 10px 28px -6px rgba(2, 132, 199, 0.12), 0 2px 6px -1px rgba(15, 37, 55, 0.06);
   --radius: 20px;
@@ -301,18 +301,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   padding: 22px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
-
-/* RideLog v9 blue visual refresh */
-:root { --focus-ring: 0 0 0 3px rgba(14,165,233,.22); }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
-button.primary, .primary { background: linear-gradient(135deg,#087fbd,#0ea5e9); color:#fff; border:1px solid #087fbd; box-shadow:0 5px 14px rgba(2,132,199,.18); }
-button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(--ink); }
-.mode-btn.active { background:var(--accent2); border-color:var(--accent); color:var(--accent-strong); }
-.pulse-tile { background:rgba(255,255,255,.20); border-color:rgba(255,255,255,.38); }
-.service-edit-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:9px; }
-.service-edit-row button { min-width:92px; }
-.entry-number { display:inline-grid; place-items:center; width:25px; height:25px; margin-right:7px; border-radius:9px; background:var(--accent2); color:var(--accent-strong); font-size:11px; font-weight:800; }
-@media (max-width:520px) { .exit-box { padding:19px; } }
 </style>
 </head>
 <body>
@@ -345,14 +333,14 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
     </div>
     <div style="flex:1;min-width:170px">
       <div class="toolbar">
-        <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;font-weight:800">Charging Snapshot</div>
+        <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;font-weight:800">Last Charge Pulse</div>
         <span class="pill" style="background:rgba(255,255,255,0.22);color:#fff" id="homeChargeSource">—</span>
       </div>
       <div style="font-weight:800;font-size:20px;margin-top:4px" id="lastChargeDate">—</div>
       <div class="pulse-grid">
-        <div class="pulse-tile"><small>Battery Change</small><strong id="homeChargeDelta">—</strong></div>
-        <div class="pulse-tile"><small>Energy Estimate</small><strong id="homeLastEff">—</strong></div>
-        <div class="pulse-tile"><small>Trip / Source</small><strong id="homeTripCategory">—</strong></div>
+        <div class="pulse-tile"><small>Charge Delta</small><strong id="homeChargeDelta">—</strong></div>
+        <div class="pulse-tile"><small>Last Efficiency</small><strong id="homeLastEff">—</strong></div>
+        <div class="pulse-tile"><small>Trip Style</small><strong id="homeTripCategory">—</strong></div>
       </div>
     </div>
   </div>
@@ -452,7 +440,7 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
 
       <div class="toolbar" style="margin-top:12px">
         <label style="margin:0">Current Odo (km)</label>
-        <button type="button" class="btn" style="padding:4px 10px;font-size:11px" onclick="openOdoOverrideModal()">✎ Edit Starting Odo</button>
+        <button type="button" class="btn" style="padding:4px 10px;font-size:11px" onclick="openOdoOverrideModal()">✎ Set Starting / Base Odo</button>
       </div>
       <div class="odo-entry-row" style="margin-top:6px">
         <div class="slider-block" style="margin-top:0">
@@ -529,7 +517,6 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
 <div class="layout">
   <div class="card">
     <h2>Maintenance &amp; Reminders</h2>
-    <p class="muted" style="margin-top:-6px">Keep actual spending and upcoming service reminders separately. Reminders become due when either the date or odometer target is reached first.</p>
     <div class="mode-switch" role="tablist">
       <button type="button" class="mode-btn active" id="modeExpenseBtn" onclick="setServiceMode('expense')">💰 Save Expense</button>
       <button type="button" class="mode-btn" id="modeReminderBtn" onclick="setServiceMode('reminder')">⏰ Set Reminder</button>
@@ -537,7 +524,6 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
 
     <form id="serviceForm">
       <input type="hidden" id="serviceMode" value="expense">
-      <input type="hidden" id="serviceEditId" value="">
 
       <div id="expenseFields">
         <label>Expense Name (Editable)</label>
@@ -591,8 +577,7 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
         </div>
       </div>
 
-      <button class="primary" id="serviceSubmitBtn" type="submit" style="width:100%;margin-top:14px">Save Maintenance Expense</button>
-      <button class="btn hidden" id="serviceCancelEditBtn" type="button" style="width:100%;margin-top:8px">Cancel Edit</button>
+      <button class="primary" id="serviceSubmitBtn" style="width:100%;margin-top:14px">Save Maintenance Expense</button>
     </form>
   </div>
 
@@ -769,7 +754,7 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
 <script src="app.js"></script>
 <script type="module" src="firebase-sync.js"></script>
 
-<div id="vehiclePickerModal" class="hidden" style="position:fixed;inset:0;background:rgba(7,19,31,0.52);backdrop-filter:blur(6px);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;">
+<div id="vehiclePickerModal" class="hidden exit-backdrop" style="z-index:1000;">
   <div class="card" style="width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;">
     <div class="toolbar" style="margin-bottom:12px;">
       <h3 style="margin:0">Switch Vehicle Profile</h3>
@@ -781,7 +766,7 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
 
 <div id="odoOverrideModal" class="hidden exit-backdrop">
   <div class="exit-box">
-    <h3 style="margin:0 0 6px">Edit Starting / Base Odometer</h3>
+    <h3 style="margin:0 0 6px">Set Starting / Base Odometer</h3>
     <div class="muted" style="margin-bottom:12px">Use this when adding a vehicle that already has kilometers on the odometer.</div>
     <label for="baseOdoModalInput">Odometer (km)</label>
     <input id="baseOdoModalInput" type="number" min="0" step="1">
@@ -795,7 +780,7 @@ button.btn, .btn { border-color:var(--line); background:var(--soft); color:var(-
 <div id="unsavedExitModal" class="hidden exit-backdrop">
   <div class="exit-box" id="exitStepPrimary">
     <h3 style="margin:0 0 6px">Unsaved changes</h3>
-    <div class="muted">You have changes that are not safely synced yet. Save them before leaving RideLog?</div>
+    <div class="muted">You have changes that haven't been saved &amp; synced yet. Save before exiting?</div>
     <div class="actions" style="margin-top:18px;justify-content:flex-end">
       <button type="button" class="btn" id="exitCancelBtn">Stay</button>
       <button type="button" class="btn-danger" id="exitDiscardBtn">Discard &amp; Exit</button>
