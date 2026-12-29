@@ -3,11 +3,12 @@ const KEY = 'ridelog_v2';
 const SNAP_KEY = 'ridelog_last_clean_snapshot_v1';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-const blankVehicle = (name, reg = '', baseOdo = 0) => ({
+const blankVehicle = (name, reg = '', baseOdo = 0, startMonth = '') => ({
   id: uid(),
   name,
   reg,
   baseOdo: Math.max(0, Number(baseOdo) || 0),
+  startMonth: startMonth || '',
   petrolRate: 105,
   electricRate: 8.5,
   petrolMileage: 40,
@@ -27,6 +28,7 @@ if (!Array.isArray(db.savedCustomTags)) db.savedCustomTags = [];
 if (!db.vehicles?.length) db.vehicles = [blankVehicle('Ola S1 X')];
 db.vehicles.forEach(x => {
   x.baseOdo = Math.max(0, Number(x.baseOdo) || 0);
+  if (typeof x.startMonth !== 'string') x.startMonth = '';
   if (!Array.isArray(x.services)) x.services = [];
   if (!Array.isArray(x.rides)) x.rides = [];
   if (/punch/i.test(x.name)) {
@@ -106,6 +108,14 @@ function showTab(t) {
 }
 window.showTab = showTab;
 document.querySelectorAll('[data-tab]').forEach(b => (b.onclick = () => showTab(b.dataset.tab)));
+
+window.toggleProfileSection = (bodyId, chevId) => {
+  const body = $(bodyId);
+  const chev = $(chevId);
+  if (!body) return;
+  const hidden = body.classList.toggle('hidden');
+  if (chev) chev.classList.toggle('open', !hidden);
+};
 
 $('themeToggle').onclick = () => {
   db.theme = db.theme === 'dark' ? 'light' : 'dark';
@@ -299,9 +309,15 @@ function renderHome() {
   updateSyncBadges();
 
   const rides = sorted(), last = latestRide(), odo = currentOdo();
-  let dist = 0, units = 0, cost = 0;
-  rides.forEach((r, i) => { dist += kmRide(r, i); units += Number(r.energy) || 0; cost += getRideCost(r); });
+  let dist = 0, units = 0, cost = 0, totalUsedPct = 0;
+  rides.forEach((r, i) => {
+    dist += kmRide(r, i);
+    units += Number(r.energy) || 0;
+    cost += getRideCost(r);
+    totalUsedPct += Math.max(0, (Number(r.bFrom) || 0) - (Number(r.bTo) || 0));
+  });
   const avg = units ? dist / units : 0;
+  const avgKmPct = totalUsedPct > 0 ? dist / totalUsedPct : 0;
   const lastIndex = last ? rides.findIndex(r => r.id === last.id) : -1;
   const lastDist = last && lastIndex >= 0 ? kmRide(last, lastIndex) : 0;
   const bFrom = last ? Math.max(0, Math.min(100, Math.round(Number(last.bFrom) || 0))) : 0;
@@ -315,12 +331,13 @@ function renderHome() {
   $('lastChargeDate').textContent = last ? formatReadableDate(last.date) : '—';
   $('homeChargeSource').textContent = last ? (last.chargeSource || 'Home Grid') : '—';
   $('homeChargeDelta').textContent = last ? `${bFrom}% → ${battery}%` : '—';
-  $('homeLastEff').textContent = last && Number(last.energy) > 0 ? `${(lastDist / Number(last.energy)).toFixed(2)} km/kWh` : '—';
+  $('homeLastEff').textContent = last && used > 0 ? `${(lastDist / used).toFixed(2)} km/%` : '—';
   $('homeTripCategory').textContent = last ? (last.tag || 'City') : '—';
 
   $('homeOdo').textContent = odo ? Math.round(odo).toLocaleString() + ' km' : '— km';
   $('homeDistance').textContent = last ? lastDist.toFixed(1) + ' km' : '— km';
   $('homeEfficiency').textContent = avg ? avg.toFixed(2) + ' km/kWh' : '— km/kWh';
+  if ($('homeEfficiencyPct')) $('homeEfficiencyPct').textContent = avgKmPct ? avgKmPct.toFixed(2) + ' km/%' : '— km/%';
   $('homeCostKm').textContent = dist ? fmt(cost / dist) : '—';
   $('homeUnits').textContent = last ? (Number(last.energy) || 0).toFixed(2) + ' kWh' : '— kWh';
   $('homeCost').textContent = last ? fmt(getRideCost(last)) : '—';
@@ -349,6 +366,7 @@ function previewCalc() {
   const calcTotalCost = (src === 'Public Fast' && flatCost > 0) ? flatCost : (energy * cRate);
   const bFrom = Math.round(val('batteryFrom'));
   const bTo = Math.round(val('batteryTo'));
+  const usedPct = Math.max(0, bFrom - bTo);
   $('energy').value = energy.toFixed(2);
   $('batteryFromValue').textContent = String(bFrom);
   $('batteryToValue').textContent = String(bTo);
@@ -357,7 +375,7 @@ function previewCalc() {
     $('currentOdoInput').value = String(now);
   }
   $('calcDistance').textContent = distance >= 0 ? distance + ' km' : 'Check odometer';
-  $('calcEfficiency').textContent = energy > 0 && distance >= 0 ? (distance / energy).toFixed(2) + ' km/kWh' : '—';
+  $('calcEfficiency').textContent = usedPct > 0 && distance >= 0 ? (distance / usedPct).toFixed(2) + ' km/%' : '—';
   $('calcCost').textContent = fmt(calcTotalCost);
   $('calcCostKm').textContent = distance > 0 ? fmt(calcTotalCost / distance) : '—';
 }
@@ -404,6 +422,14 @@ window.saveCurrentPublicCharger = () => {
   $(id)?.addEventListener('change', () => { syncRideExtraVisibility(); previewCalc(); });
 });
 $('publicChargerCompany')?.addEventListener('input', () => { syncRideExtraVisibility(); previewCalc(); });
+
+$('rideOptionalsToggleBtn')?.addEventListener('click', () => {
+  const box = $('rideOptionalsBox');
+  const btn = $('rideOptionalsToggleBtn');
+  if (!box || !btn) return;
+  const hidden = box.classList.toggle('hidden');
+  btn.classList.toggle('open', !hidden);
+});
 
 $('currentOdoInput').addEventListener('input', () => {
   const slider = $('currentOdo');
@@ -537,6 +563,8 @@ function resetRide() {
   lastChargeSource = 'Home Grid';
   if ($('rideAmountReceived')) $('rideAmountReceived').value = '';
   if ($('rideLabelKm')) $('rideLabelKm').value = '';
+  $('rideOptionalsBox')?.classList.add('hidden');
+  $('rideOptionalsToggleBtn')?.classList.remove('open');
   renderChargerAndContactLists();
   syncRideExtraVisibility();
   configureOdoSlider(currentOdo(), false);
@@ -609,6 +637,7 @@ function renderRides() {
   $('rideHistory').innerHTML = rs.length ? rs.map(r => {
     const ix = chron.findIndex(x => x.id === r.id), d = ix >= 0 ? kmRide(r, ix) : 0;
     const cost = getRideCost(r);
+    const usedPct = Math.max(0, (Number(r.bFrom) || 0) - (Number(r.bTo) || 0));
     const routeInfo = (r.startLoc || r.endLoc) ? ` 📍 ${esc(r.startLoc || 'Start')} → ${esc(r.endLoc || 'End')}` : '';
     const isChecked = selectedRideIds.has(r.id) ? 'checked' : '';
     return `<div class="entry">
@@ -630,7 +659,7 @@ function renderRides() {
         </div>
       </div>
       <div class="history-detail">
-        <div class="muted">Battery ${Math.round(r.bFrom)}% → ${Math.round(r.bTo)}% · Odo ${Math.round(r.odo).toLocaleString()} km · ${Number(r.energy).toFixed(2)} kWh · ${(r.energy ? d / r.energy : 0).toFixed(2)} km/kWh · ${fmt(cost)}</div>
+        <div class="muted">Battery ${Math.round(r.bFrom)}% → ${Math.round(r.bTo)}% · Odo ${Math.round(r.odo).toLocaleString()} km · ${Number(r.energy).toFixed(2)} kWh · ${(usedPct > 0 ? d / usedPct : 0).toFixed(2)} km/% · ${fmt(cost)}</div>
         ${r.notes ? `<div class="muted" style="margin-top:2px">${esc(r.notes)}</div>` : ''}
         <div class="history-expand hidden" id="exp-${r.id}">
           ${r.customTag ? `<div><b>Label:</b> ${esc(r.customTag)}</div>` : ''}
@@ -806,6 +835,7 @@ function vehicleRideRows(vehicle) {
   return rows.map(r => {
     const odo = Number(r.odo) || 0, dist = Math.max(0, odo - previous);
     previous = Math.max(previous, odo);
+    const usedPct = Math.max(0, (Number(r.bFrom) || 0) - (Number(r.bTo) || 0));
     const energy = Math.max(0, Number(r.energy) || 0);
     const electricRate = Math.max(0, Number(r.electricRate ?? vehicle.electricRate) || 0);
     const petrolMileage = Number(vehicle.petrolMileage) || 0;
@@ -813,19 +843,21 @@ function vehicleRideRows(vehicle) {
     const cost = getRideCost(r);
     const amountReceived = Math.max(0, Number(r.amountReceived) || 0);
     const petrol = petrolMileage > 0 ? dist / petrolMileage * petrolRate : 0;
-    return { vehicle, r, date: String(r.date || ''), month: monthKey(r.date), year: String(r.date || '').slice(0, 4), dist, energy, electricRate, cost, amountReceived, petrol, saved: petrolMileage > 0 ? petrol - cost : null, eff: energy > 0 ? dist / energy : 0, tag: r.tag || 'City' };
+    return { vehicle, r, date: String(r.date || ''), month: monthKey(r.date), year: String(r.date || '').slice(0, 4), dist, usedPct, energy, electricRate, cost, amountReceived, petrol, saved: petrolMileage > 0 ? petrol - cost : null, eff: energy > 0 ? dist / energy : 0, kmPct: usedPct > 0 ? dist / usedPct : 0, tag: r.tag || 'City' };
   });
 }
 function sumRows(rows) {
-  const out = { rides: rows.length, dist: 0, energy: 0, cost: 0, petrol: 0, saved: 0, received: 0 };
+  const out = { rides: rows.length, dist: 0, usedPct: 0, energy: 0, cost: 0, petrol: 0, saved: 0, received: 0 };
   rows.forEach(x => {
     out.dist += x.dist;
+    out.usedPct += (Number(x.usedPct) || 0);
     out.energy += x.energy;
     out.cost += x.cost;
     out.received += (Number(x.amountReceived) || Number(x.r?.amountReceived) || 0);
     if (Number(x.vehicle.petrolMileage) > 0) { out.petrol += x.petrol; out.saved += x.saved; }
   });
   out.eff = out.energy > 0 ? out.dist / out.energy : 0;
+  out.kmPct = out.usedPct > 0 ? out.dist / out.usedPct : 0;
   return out;
 }
 function aggregateFor(vehicles, filter) {
@@ -833,6 +865,13 @@ function aggregateFor(vehicles, filter) {
   return { ...sumRows(rows), rows };
 }
 const fmtEfficiency = n => n > 0 ? n.toFixed(2) + ' km/kWh' : '—';
+const fmtKmPct = n => n > 0 ? n.toFixed(2) + ' km/%' : '—';
+
+const MONTH_COLORS = [
+  '#0284c7', '#0ea5e9', '#14b8a6', '#10b981',
+  '#84cc16', '#eab308', '#f59e0b', '#f97316',
+  '#ef4444', '#ec4899', '#a855f7', '#6366f1'
+];
 
 function renderCustomLabelCircles(rows) {
   const box = $('customLabelCircles');
@@ -874,6 +913,47 @@ function renderCustomLabelCircles(rows) {
   `).join('');
 }
 
+function renderMonthlyDonut(monthAgg, year) {
+  const totalKm = monthAgg.reduce((acc, x) => acc + (Number(x.dist) || 0), 0);
+  let cursor = 0;
+  const stops = [];
+  monthAgg.forEach((x, i) => {
+    const dist = Number(x.dist) || 0;
+    if (dist <= 0 || totalKm <= 0) return;
+    const pct = (dist / totalKm) * 100;
+    stops.push(`${MONTH_COLORS[i]} ${cursor.toFixed(2)}% ${(cursor + pct).toFixed(2)}%`);
+    cursor += pct;
+  });
+  const bg = stops.length ? `conic-gradient(${stops.join(', ')})` : 'var(--line)';
+
+  const renderItem = (x, i) => {
+    const mLabel = new Date(x.key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' });
+    const dist = Number(x.dist) || 0;
+    return `<div class="donut-legend-item" style="${dist > 0 ? '' : 'opacity:0.55;'}">
+      <span class="donut-legend-left"><span class="donut-dot" style="background:${MONTH_COLORS[i]}"></span>${esc(mLabel)}</span>
+      <span class="donut-legend-km">${dist.toFixed(1)} km</span>
+    </div>`;
+  };
+
+  const leftItems = monthAgg.slice(0, 6).map((x, i) => renderItem(x, i)).join('');
+  const rightItems = monthAgg.slice(6, 12).map((x, i) => renderItem(x, i + 6)).join('');
+
+  $('monthCircleReadings').innerHTML = `
+    <div class="donut-layout">
+      <div class="donut-legend-col">${leftItems}</div>
+      <div class="donut-center-wrap">
+        <div class="donut-ring" style="background:${bg}">
+          <div class="donut-inner">
+            <small>${esc(year)} Total</small>
+            <strong>${Math.round(totalKm).toLocaleString('en-IN')} km</strong>
+          </div>
+        </div>
+      </div>
+      <div class="donut-legend-col">${rightItems}</div>
+    </div>
+  `;
+}
+
 function renderStats() {
   const m = $('statsMonth').value || new Date().toISOString().slice(0, 7);
   const year = $('statsYear').value || m.slice(0, 4);
@@ -884,6 +964,7 @@ function renderStats() {
   $('statMonthEnergy').textContent = month.energy.toFixed(2) + ' kWh';
   $('statMonthCost').textContent = fmt(month.cost);
   $('statMonthEfficiency').textContent = fmtEfficiency(month.eff);
+  if ($('statMonthEfficiencyPct')) $('statMonthEfficiencyPct').textContent = fmtKmPct(month.kmPct);
   $('statMonthRides').textContent = String(month.rides);
   $('statSavings').textContent = fmt(month.saved);
   if ($('statMonthReceived')) $('statMonthReceived').textContent = fmt(month.received);
@@ -892,6 +973,7 @@ function renderStats() {
   $('statYearEnergy').textContent = yr.energy.toFixed(2) + ' kWh';
   $('statYearCost').textContent = fmt(yr.cost);
   $('statYearEfficiency').textContent = fmtEfficiency(yr.eff);
+  if ($('statYearEfficiencyPct')) $('statYearEfficiencyPct').textContent = fmtKmPct(yr.kmPct);
   $('statYearPetrol').textContent = fmt(yr.petrol);
   $('statYearSavings').textContent = fmt(yr.saved);
   if ($('statYearReceived')) $('statYearReceived').textContent = fmt(yr.received);
@@ -901,22 +983,21 @@ function renderStats() {
   if (validRides.length >= 2) {
     const avgEff = yr.eff > 0 ? yr.eff : (month.eff > 0 ? month.eff : 35);
     const estRange = avgEff * (Number(v().batteryCapacity) || 4);
-    const healthPct = Math.min(100, Math.round((estRange / (Number(v().maxRange) || 180)) * 100));
-    $('batteryHealthStatus').textContent = `${healthPct}% Nominal Health`;
     $('batteryRealizedRange').textContent = `${Math.round(estRange)} km / charge`;
   } else {
-    $('batteryHealthStatus').textContent = 'Healthy';
     $('batteryRealizedRange').textContent = `${v().maxRange || 180} km`;
   }
 
   if (sortedRides.length >= 2) {
     const last = sortedRides[sortedRides.length - 1], prev = sortedRides[sortedRides.length - 2];
     const lastDist = kmRide(last, sortedRides.length - 1), prevDist = kmRide(prev, sortedRides.length - 2);
-    const lastEff = Number(last.energy) > 0 ? lastDist / Number(last.energy) : 0;
-    const prevEff = Number(prev.energy) > 0 ? prevDist / Number(prev.energy) : 0;
-    const diff = lastEff - prevEff;
-    $('batteryPrevDelta').textContent = prevEff > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} km/kWh` : '—';
-    $('batteryPrevRange').textContent = `${(lastEff * (Number(v().batteryCapacity) || 4)).toFixed(0)} km`;
+    const lastPct = Math.max(0, (Number(last.bFrom) || 0) - (Number(last.bTo) || 0));
+    const prevPct = Math.max(0, (Number(prev.bFrom) || 0) - (Number(prev.bTo) || 0));
+    const lastKmPct = lastPct > 0 ? lastDist / lastPct : 0;
+    const prevKmPct = prevPct > 0 ? prevDist / prevPct : 0;
+    const diff = lastKmPct - prevKmPct;
+    $('batteryPrevDelta').textContent = prevKmPct > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} km/%` : '—';
+    $('batteryPrevRange').textContent = lastKmPct > 0 ? `${Math.round(lastKmPct * 100)} km` : '—';
   } else {
     $('batteryPrevDelta').textContent = '—';
     $('batteryPrevRange').textContent = '—';
@@ -925,27 +1006,24 @@ function renderStats() {
   renderCustomLabelCircles(yr.rows);
   $('categoryBreakdown').innerHTML = `<div class="grid">${['City', 'Highway', 'Mixed', 'Eco'].map(t => {
     const tr = aggregateFor(vehicles, x => x.year === year && x.tag === t);
-    return `<div class="metric"><small>${esc(t)}</small><strong>${tr.dist.toFixed(1)} km · ${fmtEfficiency(tr.eff)}</strong></div>`;
+    return `<div class="metric"><small>${esc(t)}</small><strong>${tr.dist.toFixed(1)} km · ${fmtKmPct(tr.kmPct)}</strong></div>`;
   }).join('')}</div>`;
 
   const monthAgg = Array.from({ length: 12 }, (_, i) => {
     const key = year + '-' + String(i + 1).padStart(2, '0');
     return { key, ...aggregateFor(vehicles, x => x.month === key) };
   });
-  $('monthCircleReadings').innerHTML = `<div class="month-circles-wrap">${monthAgg.map(x => {
-    const mLabel = new Date(x.key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' });
-    return `<div class="month-circle-item"><div class="month-badge-circle">${esc(mLabel)}</div><div class="month-circle-reading">${x.dist.toFixed(1)} km</div><div class="month-circle-sub">${x.rides} rides${x.eff > 0 ? ' · ' + x.eff.toFixed(2) + ' km/kWh' : ''}</div></div>`;
-  }).join('')}</div>`;
+  renderMonthlyDonut(monthAgg, year);
 
-  const highlights = monthAgg.filter(x => x.energy > 0 && x.dist > 0).map(x => ({ ...x, eff: x.dist / x.energy })).sort((a, b) => b.eff - a.eff);
+  const highlights = monthAgg.filter(x => x.usedPct > 0 && x.dist > 0).map(x => ({ ...x, kp: x.dist / x.usedPct })).sort((a, b) => b.kp - a.kp);
   $('efficiencyHighlights').innerHTML = highlights.length
-    ? `<div class="grid"><div class="metric"><small>Best Month</small><strong>${new Date(highlights[0].key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' })} · ${highlights[0].eff.toFixed(2)}</strong></div><div class="metric"><small>Lowest Month</small><strong>${new Date(highlights[highlights.length - 1].key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' })} · ${highlights[highlights.length - 1].eff.toFixed(2)}</strong></div></div>`
+    ? `<div class="grid"><div class="metric"><small>Best Month</small><strong>${new Date(highlights[0].key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' })} · ${highlights[0].kp.toFixed(2)} km/%</strong></div><div class="metric"><small>Lowest Month</small><strong>${new Date(highlights[highlights.length - 1].key + '-01T00:00:00').toLocaleString('en-IN', { month: 'short' })} · ${highlights[highlights.length - 1].kp.toFixed(2)} km/%</strong></div></div>`
     : 'No efficiency highlights yet.';
 
   $('vehicleBreakdown').innerHTML = vehicles.length > 1
     ? `<h3>Vehicle Yearly Breakdown</h3><div style="overflow-x:auto"><table><thead><tr><th>Vehicle</th><th>Distance</th><th>Energy</th><th>EV Cost</th><th>Efficiency</th><th>Savings</th></tr></thead><tbody>${vehicles.map(veh => {
         const a = aggregateFor([veh], x => x.year === year);
-        return `<tr><td>${esc(veh.name)}</td><td>${a.dist.toFixed(1)} km</td><td>${a.energy.toFixed(2)} kWh</td><td>${fmt(a.cost)}</td><td>${fmtEfficiency(a.eff)}</td><td>${fmt(a.saved)}</td></tr>`;
+        return `<tr><td>${esc(veh.name)}</td><td>${a.dist.toFixed(1)} km</td><td>${a.energy.toFixed(2)} kWh</td><td>${fmt(a.cost)}</td><td>${fmtKmPct(a.kmPct)}</td><td>${fmt(a.saved)}</td></tr>`;
       }).join('')}</tbody></table></div>`
     : '';
 }
@@ -963,6 +1041,19 @@ $('statsMonth').onchange = () => { $('statsYear').value = $('statsMonth').value.
 $('statsYear').onchange = renderStats;
 $('statsScope').onchange = renderStats;
 
+function getVehicleMonthCount(vehicle, reportMonth) {
+  let startM = String(vehicle?.startMonth || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(startM)) {
+    const rideMonths = (vehicle?.rides || []).map(r => String(r.date || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
+    startM = rideMonths[0] || '';
+  }
+  if (!startM || !/^\d{4}-\d{2}$/.test(reportMonth)) return null;
+  const [sy, sm] = startM.split('-').map(Number);
+  const [ry, rm] = reportMonth.split('-').map(Number);
+  const diff = (ry - sy) * 12 + (rm - sm) + 1;
+  return diff >= 1 ? diff : 1;
+}
+
 function buildStatsPdf(period) {
   const vehicles = statsVehicles(), m = $('statsMonth').value, year = $('statsYear').value;
   const allRows = vehicles.flatMap(vehicleRideRows);
@@ -973,9 +1064,17 @@ function buildStatsPdf(period) {
   const w = window.open('', '_blank');
   if (!w) { alert('Allow pop-ups to generate PDF report.'); return; }
 
+  const activeVeh = vehicles.length === 1 ? vehicles[0] : v();
+  const monthNum = period === 'month' ? getVehicleMonthCount(activeVeh, m) : null;
+  const monthName = period === 'month'
+    ? new Date(m + '-01T00:00:00').toLocaleString('en-IN', { month: 'long' })
+    : '';
   const periodLabel = period === 'month'
-    ? new Date(m + '-01T00:00:00').toLocaleString('en-IN', { month: 'long', year: 'numeric' })
+    ? (monthNum ? `Month ${monthNum} - ${monthName} ${m.slice(0, 4)}` : `${monthName} ${m.slice(0, 4)}`)
     : `Year ${year}`;
+  const pdfFileTitle = period === 'month'
+    ? (monthNum ? `Month_${monthNum}_${monthName}_${m.slice(0, 4)}` : `${monthName}_${m.slice(0, 4)}`)
+    : `Year_${year}`;
   const thisPeriodName = period === 'month' ? 'This Month' : 'This Year';
   const fmtTrim = n => Number(n.toFixed(2)).toString();
   const fmtMoney = n => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1022,7 +1121,6 @@ function buildStatsPdf(period) {
     </tr>`;
   }).join('');
 
-  // Gather label km across period rows (with Free Roam, Temple, Hospital always shown + any other labels + Other/Unlabeled)
   const labelMap = new Map();
   ['Free Roam', 'Temple', 'Hospital'].forEach(base => {
     labelMap.set(base.toLowerCase(), { name: base, km: 0, amt: 0 });
@@ -1057,7 +1155,7 @@ function buildStatsPdf(period) {
 <html>
 <head>
 <meta charset="utf-8">
-<title>RideLog_${esc(periodLabel.replace(/\s+/g, '_'))}</title>
+<title>${esc(pdfFileTitle)}</title>
 <style>
   body { font: 12px/1.4 "Segoe UI", Arial, sans-serif; color: #1f2937; padding: 18px; margin: 0; }
   table { border-collapse: collapse; width: 100%; }
@@ -1069,7 +1167,7 @@ function buildStatsPdf(period) {
   .summary-wrap { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; margin-top: 14px; }
   .summary-table { flex: 1 1 340px; min-width: 300px; }
   .summary-table td:first-child { font-weight: 600; color: #1f2937; }
-  .summary-table td:last-child, .summary-table td.num { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+  .summary-table td.num { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
   .details-wrap { margin-top: 16px; }
   @media print { body { padding: 8px; } }
 </style>
@@ -1078,7 +1176,7 @@ function buildStatsPdf(period) {
   <table>
     <thead>
       <tr class="bar">
-        <th colspan="10">Data Log (Math): ${esc(periodLabel)}</th>
+        <th colspan="10">${esc(periodLabel)}</th>
       </tr>
       <tr class="colhead">
         <th>S.No.</th>
@@ -1107,22 +1205,19 @@ function buildStatsPdf(period) {
     <table class="summary-table">
       <thead>
         <tr class="bar">
-          <th colspan="2">Summary Statistics</th>
+          <th colspan="3">Summary Statistics</th>
         </tr>
         <tr class="colhead">
           <th>Metric</th>
-          <th style="text-align:right">Value</th>
+          <th style="text-align:right">Total (All Time)</th>
+          <th style="text-align:right">${thisPeriodName}</th>
         </tr>
       </thead>
       <tbody>
-        <tr><td>Total km Covered (All Time)</td><td>${Math.round(totalSummary.dist).toLocaleString('en-IN')} km</td></tr>
-        <tr><td>Total km Covered (${thisPeriodName})</td><td>${Math.round(periodSummary.dist).toLocaleString('en-IN')} km</td></tr>
-        <tr><td>Total Savings (All Time)</td><td>₹ ${fmtMoney(totalSummary.saved)}</td></tr>
-        <tr><td>Total Savings (${thisPeriodName})</td><td>₹ ${fmtMoney(periodSummary.saved)}</td></tr>
-        <tr><td>Electric Total Cost (All Time)</td><td>₹ ${fmtMoney(totalSummary.cost)}</td></tr>
-        <tr><td>Electric Total Cost (${thisPeriodName})</td><td>₹ ${fmtMoney(periodSummary.cost)}</td></tr>
-        <tr><td>Total Received (All Time)</td><td>₹ ${fmtMoney(totalSummary.received)}</td></tr>
-        <tr><td>Total Received (${thisPeriodName})</td><td>₹ ${fmtMoney(periodSummary.received)}</td></tr>
+        <tr><td>Distance (km)</td><td class="num">${Math.round(totalSummary.dist).toLocaleString('en-IN')} km</td><td class="num">${Math.round(periodSummary.dist).toLocaleString('en-IN')} km</td></tr>
+        <tr><td>Savings (₹)</td><td class="num">₹ ${fmtMoney(totalSummary.saved)}</td><td class="num">₹ ${fmtMoney(periodSummary.saved)}</td></tr>
+        <tr><td>Electric Cost (₹)</td><td class="num">₹ ${fmtMoney(totalSummary.cost)}</td><td class="num">₹ ${fmtMoney(periodSummary.cost)}</td></tr>
+        <tr><td>Received (₹)</td><td class="num">₹ ${fmtMoney(totalSummary.received)}</td><td class="num">₹ ${fmtMoney(periodSummary.received)}</td></tr>
       </tbody>
     </table>
 
@@ -1175,9 +1270,10 @@ $('makeYearPdf').onclick = () => buildStatsPdf('year');
 function renderProfile() {
   if ($('profileUserName')) $('profileUserName').value = db.profileName || 'Gowtham';
   if ($('profileMobile')) $('profileMobile').value = db.mobile || '';
-  $('vehicleList').innerHTML = db.vehicles.map(x => `<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg || 'No reg')} · Base Odo ${Math.round(Number(x.baseOdo) || 0).toLocaleString()} km · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id === db.selected ? 'Selected' : 'Switch'}</button></div>`).join('');
+  $('vehicleList').innerHTML = db.vehicles.map(x => `<div class="entry toolbar"><div><b>${esc(x.name)}</b><div class="muted">${esc(x.reg || 'No reg')} · Base Odo ${Math.round(Number(x.baseOdo) || 0).toLocaleString()} km${x.startMonth ? ' · ' + esc(x.startMonth) : ''} · ${x.rides.length} rides</div></div><button class="btn" onclick="selectVehicle('${x.id}')">${x.id === db.selected ? 'Selected' : 'Switch'}</button></div>`).join('');
   $('profileName').value = v().name;
   $('profileReg').value = v().reg;
+  if ($('profileStartMonth')) $('profileStartMonth').value = v().startMonth || '';
   $('profileBaseOdo').value = Math.round(Number(v().baseOdo) || 0);
   if ($('profileCurrentOdo')) $('profileCurrentOdo').value = Math.round(currentOdo());
   $('petrolMileage').value = v().petrolMileage;
@@ -1189,7 +1285,12 @@ window.selectVehicle = id => { db.selected = id; selectedRideIds.clear(); persis
 
 $('vehicleForm').onsubmit = e => {
   e.preventDefault();
-  const x = blankVehicle($('newVehicleName').value, $('newVehicleReg').value.trim().toUpperCase(), $('newVehicleBaseOdo').value);
+  const x = blankVehicle(
+    $('newVehicleName').value,
+    $('newVehicleReg').value.trim().toUpperCase(),
+    $('newVehicleBaseOdo').value,
+    $('newVehicleStartMonth')?.value || ''
+  );
   db.vehicles.push(x);
   db.selected = x.id;
   selectedRideIds.clear();
@@ -1200,14 +1301,15 @@ $('vehicleForm').onsubmit = e => {
 };
 
 $('editProfileBtn').onclick = () => {
-  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'profileCurrentOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = false; });
+  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileStartMonth', 'profileBaseOdo', 'profileCurrentOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = false; });
   $('editProfileBtn').classList.add('hidden');
   $('cancelProfileBtn').classList.remove('hidden');
   $('saveProfile').classList.remove('hidden');
 };
 $('cancelProfileBtn').onclick = () => {
   renderProfile();
-  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileBaseOdo', 'profileCurrentOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = true; });
+  ['profileUserName', 'profileMobile', 'profileName', 'profileReg', 'profileStartMonth', 'profileBaseOdo', 'profileCurrentOdo', 'petrolMileage', 'batteryCapacity', 'maxRange', 'chargeEfficiency'].forEach(id => { if ($(id)) $(id).disabled = true; });
+  $('editProfileBtn').classList.add('hidden');
   $('editProfileBtn').classList.remove('hidden');
   $('cancelProfileBtn').classList.add('hidden');
   $('saveProfile').classList.add('hidden');
@@ -1219,6 +1321,7 @@ $('saveProfile').onclick = () => {
   db.mobile = $('profileMobile').value.trim();
   v().name = $('profileName').value.trim() || v().name;
   v().reg = $('profileReg').value.trim().toUpperCase();
+  if ($('profileStartMonth')) v().startMonth = $('profileStartMonth').value || '';
   const nextBase = Math.max(0, Number($('profileBaseOdo').value) || 0);
   const nextCur = $('profileCurrentOdo') ? Math.max(0, Number($('profileCurrentOdo').value) || 0) : nextBase;
   v().baseOdo = Math.max(nextBase, nextCur);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b2239">
 <link rel="manifest" href="manifest.json">
-<title>RideLog — v8.7</title>
+<title>RideLog — v8.8</title>
 <style>
 :root {
   --bg: #eef6fc;
@@ -143,6 +143,7 @@ main { max-width: 1100px; margin: auto; padding: 4px 14px 100px; }
 .grid .metric:nth-child(4)::before { background: linear-gradient(90deg, #0369a1, #38bdf8); }
 .metric small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; display: block; }
 .metric strong { font-size: 20px; display: block; margin-top: 5px; font-weight: 800; letter-spacing: -0.5px; }
+.metric .metric-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--muted); }
 h2 { font-size: 18px; font-weight: 800; margin: 0 0 12px; letter-spacing: -0.2px; }
 h3 { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
 .muted { color: var(--muted); font-size: 13px; }
@@ -246,6 +247,37 @@ button { cursor: pointer; border: 0; font-family: var(--font-main); }
 
 .export-menu { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding: 10px; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); }
 
+/* Accordion / Toggle Headers */
+.toggle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  padding: 2px 0;
+}
+.toggle-head h2, .toggle-head h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.toggle-body { margin-top: 12px; }
+.toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-top: 12px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.toggle-pill .chev-ico { transition: transform 0.2s ease; display: inline-block; }
+.toggle-pill.open .chev-ico { transform: rotate(180deg); }
+
 .bottom {
   position: fixed;
   bottom: 0; left: 0; right: 0;
@@ -279,6 +311,102 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 .month-badge-circle { width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--accent); background: var(--panel); color: var(--accent-strong); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
 .month-circle-reading { font-weight: 800; font-size: 14px; color: var(--ink); }
 .month-circle-sub { font-size: 11px; color: var(--muted); }
+
+/* Single Big Donut Chart for Monthly Distance Comparison */
+.donut-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  margin-top: 12px;
+}
+.donut-legend-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.donut-legend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.donut-legend-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.donut-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex: 0 0 11px;
+}
+.donut-legend-km {
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.donut-center-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.donut-ring {
+  width: 204px;
+  height: 204px;
+  border-radius: 50%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 26px -8px rgba(2, 132, 199, 0.25);
+}
+.donut-ring::before {
+  content: "";
+  position: absolute;
+  inset: 38px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.donut-inner {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  line-height: 1.25;
+}
+.donut-inner small {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  font-weight: 800;
+}
+.donut-inner strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-top: 2px;
+}
+@media (max-width: 720px) {
+  .donut-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+  .donut-center-wrap {
+    grid-column: 1 / -1;
+    order: -1;
+    margin-bottom: 4px;
+  }
+}
 
 .exit-backdrop {
   position: fixed;
@@ -355,7 +483,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 <div class="grid">
   <div class="metric"><small>Current Odo</small><strong id="homeOdo">— km</strong></div>
   <div class="metric"><small>Last ride</small><strong id="homeDistance">— km</strong></div>
-  <div class="metric"><small>Efficiency</small><strong id="homeEfficiency">— km/kWh</strong></div>
+  <div class="metric"><small>Efficiency</small><strong id="homeEfficiency">— km/kWh</strong><span class="metric-sub" id="homeEfficiencyPct">— km/%</span></div>
   <div class="metric"><small>Cost / km</small><strong id="homeCostKm">—</strong></div>
 </div>
 
@@ -418,8 +546,6 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
         </div>
       </div>
 
-
-
       <div class="row">
         <div>
           <label>Battery from (%)</label>
@@ -469,30 +595,36 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
       <label>Estimated electricity used (kWh)</label>
       <input id="energy" type="number" min="0" step=".01" readonly style="background:var(--soft)">
 
-      <div class="row" style="margin-top:10px">
-        <div>
-          <label>Fuel Price (₹/L) <button type="button" class="iconbtn" onclick="editRates()">✎</button></label>
-          <input id="petrolRate" type="number" min="0" step=".01">
+      <button type="button" class="toggle-pill" id="rideOptionalsToggleBtn">
+        <span>⚙ Fuel Price, Power Rate &amp; Optionals</span>
+        <span class="chev-ico">▾</span>
+      </button>
+      <div id="rideOptionalsBox" class="hidden" style="margin-top:8px">
+        <div class="row">
+          <div>
+            <label>Fuel Price (₹/L) <button type="button" class="iconbtn" onclick="editRates()">✎</button></label>
+            <input id="petrolRate" type="number" min="0" step=".01">
+          </div>
+          <div>
+            <label>Power Rate (₹/kWh) <button type="button" class="iconbtn" onclick="editRates()">✎</button></label>
+            <input id="electricRate" type="number" min="0" step=".01">
+          </div>
         </div>
-        <div>
-          <label>Power Rate (₹/kWh) <button type="button" class="iconbtn" onclick="editRates()">✎</button></label>
-          <input id="electricRate" type="number" min="0" step=".01">
-        </div>
-      </div>
 
-      <div class="row" style="margin-top:10px;grid-template-columns:1.2fr 0.9fr 0.9fr">
-        <div>
-          <label for="rideCustomTag">Label / Reason (Optional)</label>
-          <input id="rideCustomTag" list="savedCustomTagsList" placeholder="e.g. Free Roam, Hospital, Temple">
-          <datalist id="savedCustomTagsList"></datalist>
-        </div>
-        <div>
-          <label for="rideAmountReceived">Amount Received (Optional)</label>
-          <input id="rideAmountReceived" type="number" min="0" step="0.01" placeholder="0.00">
-        </div>
-        <div>
-          <label for="rideLabelKm">Label km (Optional)</label>
-          <input id="rideLabelKm" type="number" min="0" step="0.1" placeholder="e.g. 12">
+        <div class="row" style="margin-top:10px;grid-template-columns:1.2fr 0.9fr 0.9fr">
+          <div>
+            <label for="rideCustomTag">Label / Reason (Optional)</label>
+            <input id="rideCustomTag" list="savedCustomTagsList" placeholder="e.g. Free Roam, Hospital, Temple">
+            <datalist id="savedCustomTagsList"></datalist>
+          </div>
+          <div>
+            <label for="rideAmountReceived">Amount Received (Optional)</label>
+            <input id="rideAmountReceived" type="number" min="0" step="0.01" placeholder="0.00">
+          </div>
+          <div>
+            <label for="rideLabelKm">Label km (Optional)</label>
+            <input id="rideLabelKm" type="number" min="0" step="0.1" placeholder="e.g. 12">
+          </div>
         </div>
       </div>
 
@@ -627,7 +759,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <div class="metric"><small>Distance</small><strong id="statMonth">0 km</strong></div>
     <div class="metric"><small>Electricity</small><strong id="statMonthEnergy">0 kWh</strong></div>
     <div class="metric"><small>EV Cost</small><strong id="statMonthCost">₹0</strong></div>
-    <div class="metric"><small>Efficiency</small><strong id="statMonthEfficiency">—</strong></div>
+    <div class="metric"><small>Efficiency</small><strong id="statMonthEfficiency">—</strong><span class="metric-sub" id="statMonthEfficiencyPct">—</span></div>
     <div class="metric"><small>Charges</small><strong id="statMonthRides">0</strong></div>
     <div class="metric"><small>Est. Savings</small><strong id="statSavings">₹0</strong></div>
     <div class="metric"><small>Amount Received</small><strong id="statMonthReceived">₹0</strong></div>
@@ -638,17 +770,16 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
     <div class="metric"><small>Year Distance</small><strong id="statYearDistance">0 km</strong></div>
     <div class="metric"><small>Electricity</small><strong id="statYearEnergy">0 kWh</strong></div>
     <div class="metric"><small>EV Cost</small><strong id="statYearCost">₹0</strong></div>
-    <div class="metric"><small>Avg Efficiency</small><strong id="statYearEfficiency">—</strong></div>
+    <div class="metric"><small>Avg Efficiency</small><strong id="statYearEfficiency">—</strong><span class="metric-sub" id="statYearEfficiencyPct">—</span></div>
     <div class="metric"><small>Est. Petrol Cost</small><strong id="statYearPetrol">₹0</strong></div>
     <div class="metric"><small>Est. Savings</small><strong id="statYearSavings">₹0</strong></div>
     <div class="metric"><small>Total Received</small><strong id="statYearReceived">₹0</strong></div>
   </div>
 
-  <h3 style="margin-top:22px">Battery Health &amp; Performance Tracking</h3>
+  <h3 style="margin-top:22px">Performance Tracking</h3>
   <div class="grid">
-    <div class="metric"><small>Battery Health Status</small><strong id="batteryHealthStatus">Good (100%)</strong></div>
     <div class="metric"><small>Est. Max Range Realized</small><strong id="batteryRealizedRange">— km</strong></div>
-    <div class="metric"><small>Vs Previous Ride (Eff.)</small><strong id="batteryPrevDelta">—</strong></div>
+    <div class="metric"><small>Vs Previous Ride (km/%)</small><strong id="batteryPrevDelta">—</strong></div>
     <div class="metric"><small>Previous Ride Realized</small><strong id="batteryPrevRange">—</strong></div>
   </div>
 
@@ -675,76 +806,101 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
 
 <section id="profile" class="tab hidden">
 <div class="card">
-  <h2>Vehicle Profiles</h2>
-  <div id="vehicleList"></div>
-  <h3 style="margin-top:18px">Add Vehicle</h3>
-  <form id="vehicleForm">
-    <label>Vehicle Name</label><input id="newVehicleName" placeholder="e.g. Tata Punch EV, Ola S1 Pro" required>
-    <label>Registration Number</label><input id="newVehicleReg" placeholder="e.g. TN 16 X 1234">
-    <label>Starting / Current Odometer (km)</label><input id="newVehicleBaseOdo" type="number" min="0" value="0" placeholder="0">
-    <button class="primary" style="margin-top:12px">Add Vehicle</button>
-  </form>
+  <div class="toggle-head" onclick="toggleProfileSection('profileVehiclesBody', 'profileVehiclesChev')">
+    <h2>🛵 Vehicles</h2>
+    <button type="button" class="chev-btn" id="profileVehiclesChev" aria-label="Toggle">▾</button>
+  </div>
+  <div id="profileVehiclesBody" class="toggle-body hidden">
+    <div id="vehicleList"></div>
+    <h3 style="margin-top:18px">Add Vehicle</h3>
+    <form id="vehicleForm">
+      <label>Vehicle Name</label><input id="newVehicleName" placeholder="e.g. Tata Punch EV, Ola S1 Pro" required>
+      <label>Registration Number</label><input id="newVehicleReg" placeholder="e.g. TN 16 X 1234">
+      <label>Starting / Current Odometer (km)</label><input id="newVehicleBaseOdo" type="number" min="0" value="0" placeholder="0">
+      <label>Purchase Month &amp; Year</label><input id="newVehicleStartMonth" type="month">
+      <button class="primary" style="margin-top:12px">Add Vehicle</button>
+    </form>
+  </div>
 </div>
 
 <div class="card" id="cloudSyncCard">
-  <div class="toolbar">
-    <h2>Cloud Sync (Manual)</h2>
-    <span class="dirty-badge clean" id="profileSyncBadge">Synced</span>
-  </div>
-  <div class="muted" id="syncStatusText">Ready</div>
-  <div id="cloudSignedOutBox" style="margin-top:12px">
-    <label>Email</label>
-    <input id="cloudEmail" type="email" placeholder="you@example.com">
-    <label>Password</label>
-    <input id="cloudPassword" type="password" placeholder="At least 6 characters">
-    <div class="actions" style="margin-top:12px">
-      <button type="button" class="primary" id="cloudLoginBtn">Sign In</button>
-      <button type="button" class="btn" id="cloudSignUpBtn">Create Account</button>
-      <button type="button" class="btn" id="cloudGoogleBtn">Continue with Google</button>
+  <div class="toggle-head" onclick="toggleProfileSection('profileCloudBody', 'profileCloudChev')">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <h2>☁ Sync</h2>
+      <span class="dirty-badge clean" id="profileSyncBadge">Synced</span>
     </div>
+    <button type="button" class="chev-btn" id="profileCloudChev" aria-label="Toggle">▾</button>
   </div>
-  <div id="cloudSignedInBox" class="hidden" style="margin-top:12px">
-    <div class="muted" id="cloudUserEmail" style="margin-bottom:8px"></div>
-    <div class="actions" style="margin-top:6px">
-      <button type="button" class="primary" id="cloudSyncNowBtn">Sync Now</button>
-      <button type="button" class="btn" id="cloudLogoutBtn">Sign Out</button>
+  <div id="profileCloudBody" class="toggle-body hidden">
+    <div class="muted" id="syncStatusText">Ready</div>
+    <div id="cloudSignedOutBox" style="margin-top:12px">
+      <label>Email</label>
+      <input id="cloudEmail" type="email" placeholder="you@example.com">
+      <label>Password</label>
+      <input id="cloudPassword" type="password" placeholder="At least 6 characters">
+      <div class="actions" style="margin-top:12px">
+        <button type="button" class="primary" id="cloudLoginBtn">Sign In</button>
+        <button type="button" class="btn" id="cloudSignUpBtn">Create Account</button>
+        <button type="button" class="btn" id="cloudGoogleBtn">Continue with Google</button>
+      </div>
+    </div>
+    <div id="cloudSignedInBox" class="hidden" style="margin-top:12px">
+      <div class="muted" id="cloudUserEmail" style="margin-bottom:8px"></div>
+      <div class="actions" style="margin-top:6px">
+        <button type="button" class="primary" id="cloudSyncNowBtn">Sync Now</button>
+        <button type="button" class="btn" id="cloudLogoutBtn">Sign Out</button>
+      </div>
     </div>
   </div>
 </div>
 
 <div class="card">
-  <div class="toolbar">
-    <h2>Profile &amp; Parameters</h2>
-    <div class="actions" style="margin-top:0">
-      <button type="button" class="btn" id="editProfileBtn">Edit</button>
-      <button type="button" class="btn hidden" id="cancelProfileBtn">Cancel</button>
+  <div class="toggle-head" onclick="toggleProfileSection('profileParamsBody', 'profileParamsChev')">
+    <h2>⚙ Details</h2>
+    <button type="button" class="chev-btn" id="profileParamsChev" aria-label="Toggle">▾</button>
+  </div>
+  <div id="profileParamsBody" class="toggle-body hidden">
+    <div class="toolbar" style="margin-bottom:8px">
+      <span class="muted">Edit rider &amp; vehicle specs</span>
+      <div class="actions" style="margin-top:0">
+        <button type="button" class="btn" id="editProfileBtn">Edit</button>
+        <button type="button" class="btn hidden" id="cancelProfileBtn">Cancel</button>
+      </div>
     </div>
-  </div>
 
-  <div class="grid-2x2" style="margin-top:10px">
-    <div><label>Name</label><input id="profileUserName" placeholder="Gowtham" disabled></div>
-    <div><label>Mobile Number</label><input id="profileMobile" type="tel" placeholder="Mobile number" disabled></div>
-    <div><label>Vehicle Name</label><input id="profileName" disabled></div>
-    <div><label>Registration No.</label><input id="profileReg" disabled></div>
-    <div><label>Starting / Base Odo (km)</label><input id="profileBaseOdo" type="number" min="0" step="1" disabled></div>
-    <div><label>Current Odo (km — sets base)</label><input id="profileCurrentOdo" type="number" min="0" step="1" disabled></div>
-    <div><label>Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1" disabled></div>
-    <div><label>Battery (kWh)</label><input id="batteryCapacity" type="number" min="0.1" step=".1" disabled></div>
-    <div><label>Max Range (km)</label><input id="maxRange" type="number" min="1" step="1" disabled></div>
-    <div><label>Charge Eff. (%)</label><input id="chargeEfficiency" type="number" min="1" max="100" step="1" disabled></div>
-  </div>
+    <div class="grid-2x2" style="margin-top:10px">
+      <div><label>Name</label><input id="profileUserName" placeholder="Gowtham" disabled></div>
+      <div><label>Mobile Number</label><input id="profileMobile" type="tel" placeholder="Mobile number" disabled></div>
+      <div><label>Vehicle Name</label><input id="profileName" disabled></div>
+      <div><label>Registration No.</label><input id="profileReg" disabled></div>
+      <div><label>Vehicle Month &amp; Year</label><input id="profileStartMonth" type="month" disabled></div>
+      <div><label>Starting / Base Odo (km)</label><input id="profileBaseOdo" type="number" min="0" step="1" disabled></div>
+      <div><label>Current Odo (km — sets base)</label><input id="profileCurrentOdo" type="number" min="0" step="1" disabled></div>
+      <div><label>Petrol Mileage (km/L)</label><input id="petrolMileage" type="number" min="0" step=".1" disabled></div>
+      <div><label>Battery (kWh)</label><input id="batteryCapacity" type="number" min="0.1" step=".1" disabled></div>
+      <div><label>Max Range (km)</label><input id="maxRange" type="number" min="1" step="1" disabled></div>
+      <div><label>Charge Eff. (%)</label><input id="chargeEfficiency" type="number" min="1" max="100" step="1" disabled></div>
+    </div>
 
-  <button class="primary hidden" id="saveProfile" style="margin-top:14px;width:100%">Save Profile</button>
-
-  <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
-  <div class="actions" style="margin-top:0">
-    <button type="button" class="btn" id="exportToggleBtn">Export</button>
-    <label class="btn" for="importFile" style="display:inline-block;margin:0">Import Backup</label>
-    <input class="hidden" id="importFile" type="file" accept="application/json">
+    <button class="primary hidden" id="saveProfile" style="margin-top:14px;width:100%">Save Profile</button>
   </div>
-  <div class="export-menu hidden" id="exportOptionsBox">
-    <button type="button" class="btn" id="exportData">JSON</button>
-    <button type="button" class="btn" id="exportCsv">CSV</button>
+</div>
+
+<div class="card">
+  <div class="toggle-head" onclick="toggleProfileSection('profileBackupBody', 'profileBackupChev')">
+    <h2>💾 Backup</h2>
+    <button type="button" class="chev-btn" id="profileBackupChev" aria-label="Toggle">▾</button>
+  </div>
+  <div id="profileBackupBody" class="toggle-body hidden">
+    <div class="actions" style="margin-top:0">
+      <button type="button" class="btn" id="exportToggleBtn">Export</button>
+      <label class="btn" for="importFile" style="display:inline-block;margin:0">Import Backup</label>
+      <input class="hidden" id="importFile" type="file" accept="application/json">
+    </div>
+    <div class="export-menu hidden" id="exportOptionsBox">
+      <button type="button" class="btn" id="exportData">JSON</button>
+      <button type="button" class="btn" id="exportCsv">CSV</button>
+    </div>
   </div>
 </div>
 </section>
@@ -758,7 +914,7 @@ td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--lin
   <button data-tab="profile"><b>♙</b>Profile</button>
 </div>
 
-<script src="app.js?v=8.7.2"></script>
+<script src="app.js?v=8.8.0"></script>
 <script type="module" src="firebase-sync.js?v=8.7.2"></script>
 
 <div id="vehiclePickerModal" class="hidden exit-backdrop" style="z-index:1000;">
